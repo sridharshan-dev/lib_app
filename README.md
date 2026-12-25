@@ -35,6 +35,7 @@ When updating `README.md`, always:
 | 2026-12-25 | **[Shared]** | Done | Completed Day-1 parallel-development contract & DB foundation: [docs/api_contract.md](docs/api_contract.md) (`v1.0.0`), [0001_initial_schema.sql](supabase/migrations/0001_initial_schema.sql) (20 tables), [0002_rls_and_audit.sql](supabase/migrations/0002_rls_and_audit.sql), [seed.sql](supabase/seed.sql), JSON mock fixtures, CSV import template, and [.env.example](.env.example). |
 | 2026-12-25 | **[P1]** | Done | Updated local DB decision to **`isar_community ^3.4.1`** for Flutter `3.50.4` / Dart `3.14.4` / AGP `9.3.1` compatibility ([decisions.md](decisions.md), [tech_stack_architecture_recommendation.md](tech_stack_architecture_recommendation.md), [p1.md](p1.md)). |
 | 2026-12-25 | **[P1]** | Done | Scaffolded Android-only Flutter app (`app/`, `minSdk 26`, `CAMERA`/`INTERNET` permissions), added P1 dependencies (`flutter_riverpod`, `isar_community`, `mobile_scanner`, `qr_flutter`, `pdf`, `printing`, `flutter_secure_storage`, `crypto`, `uuid`, `connectivity_plus`, `intl`), bundled `NotoSansTamil.ttf`, built canonical enums, `QrFormat`, `PinService`, `AppStrings` (`ta`/`en`), Material 3 `AppTheme`, 15 `isar_community` collections + `collections.g.dart`, `LocalSyncRepository` (with persisted 5s `syncAfter` undo), `LanguagePickerScreen`, and 5-tab `AppShell`. `flutter analyze`: **0 issues**; `flutter test`: **5/5 passing**. |
+| 2026-12-25 | **[P1]** | Done | Installed Android `NDK 28.2.13676358` (via `android sdk install ndk/28.2.13676358`) and built baseline split-per-ABI release APKs with zero patches (`AGP 9.3.1`, `Kotlin 2.4.20`, `CMake 3.22.1`, `isar_community 3.4.1`, bundled ML Kit verified inside APK): **`armeabi-v7a` 19.24 MB**, **`arm64-v8a` 23.40 MB**, **`x86_64` 25.65 MB** — all well under the **< 30 MB (`N2`)** target. |
 | — | **[P2]** | Not Started | Live Supabase (`ap-south-1`), Firebase Auth, MSG91/DLT, and GitHub Actions workflows not configured yet. |
 
 ---
@@ -42,11 +43,10 @@ When updating `README.md`, always:
 ## Next Progression
 
 ### P1 (Mobile App, Offline Engine & UX — `app/`)
-1. **P1:** Build the first release APK (`flutter build apk --release --split-per-abi`) to verify Gradle/AGP `9.3.1` build with `isar_community` + `mobile_scanner` (bundled ML Kit) and measure APK size vs. ~30 MB target (`N2`).
-2. **P1:** Wire real `LocalSyncRepository` + `IsarService` into Riverpod providers (sync status badge, live pending count, load sample JSON button for dev testing).
-3. **P1:** Build Book catalogue & Copy CRUD + A4 QR label PDF export (`F1, F2`), live `mobile_scanner` QR camera with `TM1:` uncatalogued handling + manual search (`F3`).
-4. **P1:** Build Student CRUD + CSV import (`F11`), School Settings (`F12`), Issue / Class Lending / Return flows with borrowing limit check + 5s Undo banner (`F4–F6`).
-5. **P1:** Replace `parentPhoneEnc` placeholder with class-scoped AES encryption key in `flutter_secure_storage`, build offline 4-digit PIN switch UI (`N6, N7`), and share debug/release SHA-1/SHA-256 + pinned versions (`Flutter 3.50.4`, `Dart 3.14.4`, `AGP 9.3.1`, `Kotlin 2.4.20`) with **P2**.
+1. **P1:** Wire real `IsarService` + `LocalSyncRepository` into Riverpod providers (live sync status badge, pending count, dev button to load `sync_pull_sample.json`).
+2. **P1:** Build Book catalogue & Copy CRUD + on-device A4 QR label PDF export (`F1, F2`), and live `mobile_scanner` QR camera with `TM1:` uncatalogued handling + manual search (`F3`).
+3. **P1:** Build Student CRUD (no photos) + CSV import (`F11`), School Settings (`F12`), and Issue / Class Lending / Return flows with borrowing limit check + 5s persisted Undo banner (`F4–F6`).
+4. **P1:** Replace `parentPhoneEnc` placeholder with class-scoped AES encryption key in `flutter_secure_storage`, build offline 4-digit PIN switch UI (`N6, N7`), and share debug/release SHA-1/SHA-256 + pinned versions (`Flutter 3.50.4`, `Dart 3.14.4`, `AGP 9.3.1`, `Kotlin 2.4.20`, `NDK 28.2.13676358`) with **P2**.
 
 ### P2 (Backend, Security, Messaging, CI/CD & Web — `supabase/`, `web/`, `.github/workflows/`)
 1. **P2:** Set up Tend & Mend–owned accounts (`N11`): GitHub branch protection, Supabase (`ap-south-1`), Firebase Auth (Phone OTP), Vercel, Google Play Console, and **MSG91 + DLT registration** (start early).
