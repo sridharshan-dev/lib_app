@@ -1,0 +1,226 @@
+# API, Sync & Data Contract (P1 ↔ P2)
+**Project:** Tend and Mend Foundation — Library Management App  
+**Contract Version:** `v1.0.0` (2026-12-25)  
+**Purpose:** Single source of truth allowing **P1 (`app/`)** and **P2 (`supabase/`, `web/`)** to build Phase 1 independently in parallel.  
+**Companion Files:**
+- Schema DDL: [0001_initial_schema.sql](../supabase/migrations/0001_initial_schema.sql)
+- RLS & Audit Triggers: [0002_rls_and_audit.sql](../supabase/migrations/0002_rls_and_audit.sql)
+- Seed Data: [seed.sql](../supabase/seed.sql)
+- Mock Fixtures: [sync_push_sample.json](mocks/sync_push_sample.json) · [sync_pull_sample.json](mocks/sync_pull_sample.json)
+- Student CSV Template: [students_import_template.csv](templates/students_import_template.csv)
+- Env Variables: [.env.example](../.env.example)
+
+---
+
+## 1. Conventions
+- **Primary Keys:** UUIDv4 generated **client-side** (allows offline Isar creates to sync with zero ID remapping).
+- **Timestamps:** ISO-8601 UTC (`2027-02-15T04:30:00.000Z`). Business date calculations (overdue days, 8:00 AM reminders, `sent_date`, holidays) always use **`Asia/Kolkata` (IST)**.
+- **Soft Deletes (`N9`):** Never hard-delete core rows. Set `is_deleted = true`, `deleted_at = now()`. Sync pulls **include** soft-deleted rows so devices remove/tombstone them locally.
+- **Delta Sync Cursor:** Every synced table carries a server-assigned monotonic `sync_version` (`BIGINT`, set by Postgres trigger on every `INSERT`/`UPDATE`). Clients pull changes where `sync_version > last_sync_version`.
+- **Breaking Changes:** Require bumping contract version and notifying the other developer before merging.
+
+---
+
+## 2. Canonical Enums (Use Exact Strings in Postgres, Dart & JSON)
+
+| Enum | Values |
+| :--- | :--- |
+| `app_role` | `super_admin`, `school_admin`, `teacher` *(volunteers use `teacher` with assigned class IDs)* |
+| `language_code` | `ta`, `en` |
+| `gender` | `girl`, `boy`, `other` |
+| `copy_status` | `on_shelf`, `borrowed`, `lost`, `damaged`, `retired` |
+| `book_condition` | `new`, `good`, `fair`, `poor`, `damaged` |
+| `loan_status` | `active`, `returned`, `lost`, `conflict_flagged`, `conflict_resolved` |
+| `reminder_type` | `overdue_day_1`, `overdue_day_7`, `overdue_day_30` |
+| `reminder_channel` | `sms`, `whatsapp` |
+| `reminder_status` | `queued`, `sent`, `failed`, `skipped_duplicate`, `skipped_holiday` |
+| `wish_list_status` | `open`, `pledged`, `received`, `cancelled` |
+| `wish_list_priority` | `high`, `medium`, `low` |
+| `pledge_status` | `pending`, `confirmed`, `cancelled` |
+| `emoji_rating` | `loved`, `okay`, `not_for_me` *(3-face review, `F14`)* |
+| `notification_type` | `loan_conflict`, `overdue_lost_prompt`, `donor_pledge`, `system` |
+| `sync_status` *(client-only)* | `pending`, `synced`, `conflict`, `failed` |
+
+---
+
+## 3. Firebase Auth → Supabase Third-Party JWT Claims
+**IMPORTANT:** Supabase requires top-level JWT claim `"role": "authenticated"` to run RLS policies as the Postgres `authenticated` role. Never overwrite `"role"` with app roles.
+
+Set these **Firebase Custom Claims** (by P2's `manage_user_claims` Edge Function):
+```json
+{
+  "role": "authenticated",
+  "app_user_id": "11111111-1111-4111-8111-111111111111",
+  "app_role": "teacher",
+  "school_ids": ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"],
+  "assigned_class_ids": ["c0000003-0000-4000-8000-000000000003"]
+}
+```
+- **Client header:** Pass Firebase ID token as `Authorization: Bearer <firebase_id_token>` on every Supabase RPC / REST / Edge Function call.
+- **Unassigned / deactivated users:** `users.is_active = false` blocks all RLS access even if a cached Firebase token has not expired yet.
+- **Parent phone access (`N7, N8`):** Enforced both in RLS and column exposure: `students` rows with `parent_phone` are readable only by `super_admin`, `school_admin` (own school), and `teacher` assigned to that `class_id`. Other teachers read via the `students_public_directory` view (which omits `parent_phone`).
+
+---
+
+## 4. QR Code, Copy ID & Cover Photo Formats
+
+### Copy ID & QR Payload (`F2, F3`)
+- **School Code (`schools.code`):** Uppercase alphanumeric, 2–6 chars (e.g., `TM01`, `PILOT`).
+- **Human-readable Copy ID (`book_copies.copy_code`):** `TM-<SCHOOL_CODE>-<6-DIGIT-NUM>` (e.g., `TM-TM01-000142`).
+- **QR Payload String:** `TM1:<copy_code>` (e.g., `TM1:TM-TM01-000142`).
+  - Prefix `TM1:` lets the scanner distinguish app QR codes from arbitrary barcodes/URLs.
+  - If payload starts with `TM1:` and `copy_code` is not found locally/remotely → uncatalogued QR flow (`"Add this book"` for admins; `"Ask admin"` for teachers/volunteers).
+  - If barcode is EAN-13 / ISBN → route to `F13` ISBN lookup (when online).
+  - Manual search (`F3`) strips `TM1:` prefix if pasted, matches `copy_code` (case-insensitive) or `books.title`.
+
+### Cover Photos (`F1`)
+- **Supabase Storage bucket:** `book-covers` (public read, authenticated admin write).
+- **Path format:** `<school_id>/<book_id>.jpg`
+- **Client constraint:** Resize max width 480 px, JPEG/WebP quality 75, max **200 KB**.
+- **Fallback:** `books.cover_photo_url` may store a Google Books / Open Library HTTPS URL when online or remain `null` (rendered with a category placeholder icon).
+
+---
+
+## 5. 1:1 Table ↔ Isar Collection Summary
+Full column definitions live in [0001_initial_schema.sql](../supabase/migrations/0001_initial_schema.sql).
+
+| Table / Collection | Sync Direction | Offline Write Allowed | Notes |
+| :--- | :--- | :--- | :--- |
+| `schools` | Pull | No | Scoped by `school_ids` |
+| `school_settings` | Pull / Push (admin) | Admin online-preferred | Loan period, borrowing limit, 1/7/30-day cadence, `skip_saturdays` |
+| `school_holidays` | Pull / Push (admin) | Yes | Local IST `holiday_date` |
+| `reminder_templates` | Pull / Push (admin) | Admin online-preferred | `en` + `ta` SMS/WhatsApp templates |
+| `users` | Pull (own school) | No | Role & phone metadata (no secrets) |
+| `user_school_assignments` | Pull | No | Maps user ↔ school ↔ role |
+| `classes` | Pull / Push (admin) | Yes | `teacher_user_ids` assignment stored in `class_teachers` |
+| `class_teachers` | Pull / Push (admin) | No | Authoritative class assignment for parent-phone RBAC |
+| `students` | Pull / Push (admin) | Yes | **NO child photos.** `parent_phone` encrypted locally on shared devices |
+| `books` | Pull / Push (admin) | Yes | Title-level metadata |
+| `book_copies` | Pull / Push | Condition/status via loans | Unique `copy_code` per school |
+| `loans` | Pull / Push | **Yes (primary)** | Idempotent via `idempotency_key`; conflict resolved by pure `client_timestamp` |
+| `loan_reviews` | Pull / Push | **Yes (Phase 2, `F14`)** | 3-face emoji + optional comment |
+| `reminders` | Pull (read-only) | No (server cron only) | Unique `(loan_id, reminder_type, sent_date)` |
+| `wish_list_items` | Pull / Push (admin) | Yes | Auto-created server-side on Lost/Damaged |
+| `donations` | Pull / Push (super_admin) | No (Phase 2, `F16`) | Blocked for `school_admin` |
+| `donor_pledges` | Pull / Push (admin confirm) | No (Phase 2, `F17`) | Created from public web page |
+| `admin_notifications` | Pull / Push (mark read) | Mark read only | `loan_conflict`, `overdue_lost_prompt`, `donor_pledge` |
+| `audit_logs` | Server-only | No | Populated by Postgres triggers |
+
+---
+
+## 6. Sync & RPC Endpoints (Supabase Edge Functions / Postgres RPCs)
+
+All authenticated endpoints require `Authorization: Bearer <firebase_id_token>` and `Content-Type: application/json`.
+
+### 6.1 `POST /functions/v1/sync-push`
+Pushes queued offline mutations **after** their local Isar `sync_after` (+5s undo hold) has passed.
+- **Request:** See [sync_push_sample.json](mocks/sync_push_sample.json).
+  - Top-level: `school_id`, `device_id`, `mutations[]` (max 100 per batch, ordered by `client_timestamp ASC`).
+  - Each mutation: `idempotency_key` (UUID), `entity` (`loan` | `loan_return` | `book` | `book_copy` | `student` | `wish_list_item` | `school_holiday` | `loan_review` | `notification_read`), `op` (`upsert` | `soft_delete`), `client_timestamp` (UTC ISO-8601), `payload`.
+- **Conflict Rule (`Q3` — pure `client_timestamp`):**
+  - If two offline phones issue the same `copy_id` (both `op: "upsert"`, `entity: "loan"`, `status: "active"`):
+    - Compare stored `issued_at_client` vs. incoming `client_timestamp`.
+    - **Earlier `client_timestamp` wins** (`status = 'active'`, `book_copies.status = 'borrowed'`).
+    - **Later loan** is saved with `status = 'conflict_flagged'` and `conflict_with_loan_id = <winner_id>`, plus an `admin_notifications` row (`type = 'loan_conflict'`).
+    - If the **incoming** loan is earlier than the previously committed loan, the server swaps them (incoming becomes `active`, previous becomes `conflict_flagged`) and returns both IDs in `conflicts[]`.
+- **Response (`200 OK`):**
+  ```json
+  {
+    "server_time": "2027-02-15T04:31:05.120Z",
+    "results": [
+      { "idempotency_key": "...", "status": "applied", "server_version": 1042 },
+      { "idempotency_key": "...", "status": "duplicate", "server_version": 1042 },
+      {
+        "idempotency_key": "...",
+        "status": "conflict_flagged",
+        "server_version": 1043,
+        "conflict_with_loan_id": "...",
+        "error_code": "DOUBLE_ISSUE_CONFLICT"
+      },
+      {
+        "idempotency_key": "...",
+        "status": "rejected",
+        "error_code": "BORROW_LIMIT_EXCEEDED",
+        "message": "Student already holds 2 books."
+      }
+    ]
+  }
+  ```
+
+### 6.2 `POST /functions/v1/sync-pull`
+Fetches incremental changes for a single school since the client's last `sync_version`.
+- **Request:**
+  ```json
+  {
+    "school_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    "since_version": 0,
+    "limit": 500
+  }
+  ```
+- **Response (`200 OK`):** See [sync_pull_sample.json](mocks/sync_pull_sample.json).
+  - Returns `server_time`, `next_version`, `has_more`, and `changes` object keyed by table name (including soft-deleted rows where `is_deleted: true`).
+  - `students` rows automatically omit `parent_phone` for teachers not assigned to that `class_id`.
+
+### 6.3 `POST /functions/v1/resolve-loan-conflict` *(Admin only)*
+Resolves a `conflict_flagged` double-issue loan.
+- **Request:** `{ "winning_loan_id": "...", "losing_loan_id": "...", "resolution_note": "..." }`
+- **Behavior:** Marks chosen loan `active`, other loan `conflict_resolved` (soft note preserved), updates `book_copies.status`, marks `admin_notifications` resolved, logs to `audit_logs`.
+
+### 6.4 `POST /functions/v1/export-school-data` *(Admin only, `N9`)*
+Streams/returns a signed temporary URL to a ZIP/CSV bundle containing all school tables (excluding deleted secrets).
+- **Request:** `{ "school_id": "...", "format": "csv" | "xlsx", "include_deleted": false }`
+- **Response:** `{ "download_url": "...", "expires_at": "..." }`
+
+### 6.5 `POST /functions/v1/manage-user-claims` *(Super Admin / School Admin)*
+Creates/updates user role, school assignments, and class assignments, then refreshes Firebase custom claims.
+- **Guard:** `school_admin` may only manage `teacher` roles inside their own `school_id`; cannot assign `super_admin`.
+
+### 6.6 Public Views & Pledge Endpoint (Phase 2/3, `web/` — No Auth)
+- `GET` Supabase REST `public_wish_list` view — returns only `id`, `school_name`, `title`, `author`, `language`, `reading_level`, `priority`, `status`, `qty_needed`. **Zero student PII.**
+- `GET` Supabase REST `public_impact_summary` view — returns aggregate monthly counts (`school_name`, `month`, `books_issued`, `active_readers`, `girls_count`, `boys_count`, `top_books`). **Zero student PII.**
+- `POST /functions/v1/submit-donor-pledge` — inserts into `donor_pledges` (`status = 'pending'`) with rate limiting and creates `admin_notifications` (`donor_pledge`).
+
+### 6.7 Standard Error Codes
+| Code | HTTP / Result | Meaning |
+| :--- | :--- | :--- |
+| `UNAUTHENTICATED` | `401` | Missing/invalid/expired Firebase JWT |
+| `FORBIDDEN_ROLE` | `403` | Role not allowed (e.g., `school_admin` logging donation) |
+| `FORBIDDEN_SCHOOL` | `403` | User not assigned to `school_id` |
+| `DOUBLE_ISSUE_CONFLICT` | `conflict_flagged` | Earlier loan holds copy; saved for admin review |
+| `BORROW_LIMIT_EXCEEDED` | `rejected` | Student at `school_settings.borrowing_limit` |
+| `STUDENT_INACTIVE` | `rejected` | Cannot issue new loan to inactive student |
+| `COPY_NOT_FOUND` | `rejected` | Uncatalogued `copy_id` |
+| `COPY_UNAVAILABLE` | `rejected` | Copy is `lost`, `damaged`, or `retired` |
+| `VALIDATION_ERROR` | `400` / `rejected` | Missing required field or invalid enum |
+
+---
+
+## 7. Shared-Phone Local Security Rules (`N6, N7`)
+1. **PIN Storage:** 4-digit PIN is hashed with a per-user random 16-byte salt (SHA-256 or PBKDF2/Argon2) and stored in `flutter_secure_storage` keyed by `app_user_id`. Never store plaintext PINs.
+2. **Local Field Encryption:** In Isar v3, `students.parent_phone_enc` is encrypted using a per-class AES-256 key stored inside `flutter_secure_storage` (or cleared/unreadable unless the active PIN-unlocked user holds that `class_id` or admin role).
+3. **Cache Policy on User Switch:** UI queries always filter by the active unlocked user's `app_role`, `school_ids`, and `assigned_class_ids`. When switching out of a class teacher session, clear decrypted in-memory state immediately.
+4. **Lockout:** After 5 wrong PIN attempts, require online Phone OTP re-login for that user.
+
+---
+
+## 8. Student Bulk Import CSV Format (`F11`)
+File template: [students_import_template.csv](templates/students_import_template.csv)  
+Required UTF-8 CSV headers:
+`class_name,section,roll_number,first_name,gender,parent_phone,is_active`
+- `gender`: `girl` | `boy` | `other` (case-insensitive)
+- `parent_phone`: E.164 (`+919876543210`) or 10-digit Indian mobile (client normalizes to `+91XXXXXXXXXX`)
+- `is_active`: `true` | `false` (default `true`)
+- Duplicate key within a school: `(class_name, section, roll_number)` updates existing row rather than duplicating.
+- **No photo column allowed (`N7`).**
+
+---
+
+## 9. Day-1 Handshake Exchange (Quick One-Time Swap)
+| Item | From → To | Purpose |
+| :--- | :--- | :--- |
+| `google-services.json` + Firebase project ID | P2 → P1 | Android Phone OTP auth |
+| Debug & Release SHA-1 / SHA-256 fingerprints | P1 → P2 | Firebase Phone OTP allowlist |
+| Pinned Flutter/Dart/Gradle/AGP/Kotlin versions | P1 → P2 | GitHub Actions bi-weekly APK build |
+| Supabase staging URL + anon key + test JWTs | P2 → P1 | Integration testing against `ap-south-1` |
+| Approved DLT Sender ID & final Tamil/English SMS text | Client → P2 | Live MSG91 SMS sending (`F8`) |
+| Payment link URL (for Phase 2 `F17`) | Client → P2 | Public donor web page |

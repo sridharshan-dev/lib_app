@@ -1,0 +1,5 @@
+class_name,section,roll_number,first_name,gender,parent_phone,is_active
+3,A,1,Kavya,girl,+919876543210,true
+3,A,2,Karthik,boy,+919876543211,true
+4,A,1,Anitha,girl,+919876543212,true
+5,A,1,Surya,boy,+919876543213,false

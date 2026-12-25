@@ -1,0 +1,90 @@
+{
+  "server_time": "2027-02-15T04:35:00.000Z",
+  "next_version": 42,
+  "has_more": false,
+  "changes": {
+    "schools": [
+      {
+        "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "code": "TM01",
+        "name": "Tend & Mend Pilot School",
+        "district": "Madurai",
+        "is_deleted": false,
+        "sync_version": 1
+      }
+    ],
+    "school_settings": [
+      {
+        "school_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "loan_period_days": 7,
+        "borrowing_limit": 2,
+        "reminder_day_1": 1,
+        "reminder_day_2": 7,
+        "lost_prompt_days": 30,
+        "skip_saturdays": false,
+        "default_language": "ta",
+        "is_deleted": false,
+        "sync_version": 2
+      }
+    ],
+    "classes": [
+      {
+        "id": "c0000003-0000-4000-8000-000000000003",
+        "school_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "name": "3",
+        "section": "A",
+        "is_deleted": false,
+        "sync_version": 3
+      }
+    ],
+    "students": [
+      {
+        "id": "50000001-0000-4000-8000-000000000001",
+        "school_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "class_id": "c0000003-0000-4000-8000-000000000003",
+        "first_name": "Kavya",
+        "roll_number": "1",
+        "gender": "girl",
+        "parent_phone": "+919876543210",
+        "is_active": true,
+        "is_deleted": false,
+        "sync_version": 4
+      }
+    ],
+    "books": [
+      {
+        "id": "b0000001-0000-4000-8000-000000000001",
+        "school_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "title": "பூனைக்குட்டி பயணங்கள்",
+        "author": "Kavitha Sundar",
+        "language": "ta",
+        "reading_level": "beginner",
+        "category": "story",
+        "isbn": null,
+        "cover_photo_url": null,
+        "is_deleted": false,
+        "sync_version": 5
+      }
+    ],
+    "book_copies": [
+      {
+        "id": "d0000001-0000-4000-8000-000000000001",
+        "school_id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        "book_id": "b0000001-0000-4000-8000-000000000001",
+        "copy_code": "TM-TM01-000001",
+        "shelf": "A1",
+        "condition": "good",
+        "status": "on_shelf",
+        "donated_by": null,
+        "is_deleted": false,
+        "sync_version": 6
+      }
+    ],
+    "loans": [],
+    "school_holidays": [],
+    "reminder_templates": [],
+    "reminders": [],
+    "wish_list_items": [],
+    "admin_notifications": []
+  }
+}
