@@ -12,7 +12,7 @@ All technical and MVP product decisions are finalized below and reflected across
 | :- | :--- | :--- | :--- |
 | 1 | **Build Approach (Q1)** | Custom MVP (Flutter + Supabase) | Over no-code (AppSheet) for offline sync, <30 MB APK, Tamil fonts, and zero per-user licensing fees. |
 | 2 | **Authentication & RLS (N6, N8)** | **Firebase Auth (Phone OTP) + Supabase third-party JWT** | Configure Supabase to verify Firebase JWTs and map role/school claims so RLS enforces access server-side. |
-| 3 | **Local Offline Database (N1)** | **`isar` (original v3)** | Pin compatible Flutter/AGP versions explicitly to avoid Android build breakage. |
+| 3 | **Local Offline Database (N1)** | **`isar_community` (v3 fork, `^3.4.1`)** | Updated 2026-12-25 from unmaintained original `isar` v3 to `isar_community` for Flutter 3.50.4 / Dart 3.14.4 / AGP 8+ namespace compatibility. |
 | 4 | **Pilot Hosting & Backups (N7, N9)** | **Supabase Free Tier (`ap-south-1`) + scheduled GitHub Actions `pg_dump`** | ₹0/mo pilot hosting; scheduled job keeps the free-tier project warm and produces encrypted daily backups. Revisit Pro tier when scaling past pilot. |
 | 5 | **Offline Conflict Resolution (Q3)** | **Pure `client_timestamp`** | Earliest `client_timestamp` wins automatically; later loan is stored as `CONFLICT_FLAGGED` for School Admin review. |
 | 6 | **5-Second Undo Queue (F6)** | **Persisted in Isar with `sync_after` (+5s)** | Sync worker ignores records until `sync_after` passes, so undo survives app backgrounding and never sends orphaned writes. |
@@ -25,7 +25,7 @@ All technical and MVP product decisions are finalized below and reflected across
 ---
 
 ## Key Technical Watch-Outs to Handle During Build
-- **Pinned toolchain for `isar` v3:** Lock Flutter SDK, Dart, Gradle, AGP, and Kotlin versions in the repo right at scaffold time (and note that `isar_generator` + `build_runner` must match).
+- **Pinned toolchain for `isar_community`:** Lock Flutter (`3.50.4`), Dart (`3.14.4`), Gradle, AGP, and Kotlin versions in the repo right at scaffold time (`isar_community_generator` + `build_runner` must match).
 - **APK size check early:** Measure the release `--split-per-ABI` APK right after adding `mobile_scanner` (bundled ML Kit), `Noto Sans Tamil`, `isar`, and `pdf` to confirm headroom under 30 MB.
 - **Clock skew awareness:** Since conflict resolution uses pure `client_timestamp`, test how the School Admin conflict banner presents loans when timestamps are close or clearly skewed.
 - **GitHub Actions backup security:** Encrypt `pg_dump` output (e.g., GPG/age) before uploading to backup storage/artifacts, and set retention + restore test steps before pilot launch.
