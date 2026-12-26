@@ -3,10 +3,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/constants/enums.dart';
 import '../core/l10n/app_strings.dart';
+import '../data/local/local_queries.dart';
 import 'providers/app_providers.dart';
+import 'providers/database_providers.dart';
+import 'screens/books_screen.dart';
+import 'screens/scan_screen.dart';
+import 'screens/school_settings_screen.dart';
+import 'screens/students_screen.dart';
 
 /// Persistent 5-tab navigation shell (`Home`, `Scan` center, `Books`, `Students`, `More`)
-/// with visible offline/pending sync status badge in the app bar (N1, N5).
+/// backed by live `isar_community` queries and `connectivity_plus` status badge (N1, N5).
 class AppShell extends ConsumerWidget {
   const AppShell({super.key});
 
@@ -14,25 +20,15 @@ class AppShell extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tabIndex = ref.watch(currentTabProvider);
     final language = ref.watch(appLanguageProvider);
-    final syncSnapshot = ref.watch(syncStatusProvider);
+    final syncSnapshot = ref.watch(liveSyncStatusProvider);
     final strings = AppStrings.of(language);
 
     final pages = [
-      _HomePlaceholder(strings: strings),
-      _ScanPlaceholder(strings: strings),
-      _SectionPlaceholder(
-        icon: Icons.library_books_rounded,
-        title: strings.tabBooks,
-        subtitle: strings.wishList,
-        emptyText: strings.noDataYet,
-      ),
-      _SectionPlaceholder(
-        icon: Icons.groups_rounded,
-        title: strings.tabStudents,
-        subtitle: strings.classList,
-        emptyText: strings.noDataYet,
-      ),
-      _MorePlaceholder(strings: strings, currentLanguage: language),
+      _HomeTab(strings: strings),
+      ScanScreen(isActive: tabIndex == 1),
+      const BooksScreen(),
+      const StudentsScreen(),
+      _MoreTab(strings: strings, currentLanguage: language),
     ];
 
     return Scaffold(
@@ -125,12 +121,18 @@ class _SyncStatusBadge extends StatelessWidget {
   }
 }
 
-class _HomePlaceholder extends StatelessWidget {
-  const _HomePlaceholder({required this.strings});
+class _HomeTab extends ConsumerWidget {
+  const _HomeTab({required this.strings});
   final AppStrings strings;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final snapshotAsync = ref.watch(homeSnapshotProvider);
+    final snapshot = snapshotAsync.value ?? const HomeDashboardSnapshot();
+    final isEmpty = snapshot.booksOnShelf == 0 &&
+        snapshot.activeLoans == 0 &&
+        snapshot.studentsCount == 0;
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -147,19 +149,42 @@ class _HomePlaceholder extends StatelessWidget {
               child: _MetricTile(
                 icon: Icons.shelves,
                 label: strings.booksOnShelf,
-                value: '0',
+                value: '${snapshot.booksOnShelf}',
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 10),
             Expanded(
               child: _MetricTile(
                 icon: Icons.assignment_returned_outlined,
                 label: strings.activeLoans,
-                value: '0',
+                value: '${snapshot.activeLoans}',
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _MetricTile(
+                icon: Icons.groups_outlined,
+                label: strings.studentsCount,
+                value: '${snapshot.studentsCount}',
               ),
             ),
           ],
         ),
+        if (isEmpty && ref.watch(isarProvider) != null) ...[
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final loaded = await loadSampleDataIntoIsar(ref);
+              if (loaded && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(strings.sampleDataLoaded)),
+                );
+              }
+            },
+            icon: const Icon(Icons.dataset_outlined),
+            label: Text(strings.loadSampleData),
+          ),
+        ],
         const SizedBox(height: 20),
         Text(
           strings.overdueList,
@@ -168,19 +193,110 @@ class _HomePlaceholder extends StatelessWidget {
               ),
         ),
         const SizedBox(height: 8),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Row(
+        if (snapshot.overdueLoans.isEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                children: [
+                  const Icon(Icons.check_circle_outline_rounded, size: 28),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      isEmpty ? strings.noDataYet : strings.noOverdueBooks,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+        else
+          ...snapshot.overdueLoans.map(
+            (item) => _OverdueLoanCard(item: item, strings: strings),
+          ),
+      ],
+    );
+  }
+}
+
+class _OverdueLoanCard extends StatelessWidget {
+  const _OverdueLoanCard({required this.item, required this.strings});
+  final OverdueLoanItem item;
+  final AppStrings strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final isLostPrompt = item.daysOverdue >= 30;
+    final badgeColor =
+        isLostPrompt ? Colors.red.shade700 : Colors.orange.shade800;
+
+    return Card(
+      margin: const EdgeInsets.only(bottom: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               children: [
-                const Icon(Icons.check_circle_outline_rounded, size: 28),
-                const SizedBox(width: 12),
-                Expanded(child: Text(strings.noDataYet)),
+                Expanded(
+                  child: Text(
+                    item.bookTitle,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+                Chip(
+                  visualDensity: VisualDensity.compact,
+                  label: Text(
+                    strings.daysOverdue(item.daysOverdue),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: badgeColor,
+                    ),
+                  ),
+                  side: BorderSide(color: badgeColor.withValues(alpha: 0.4)),
+                  backgroundColor: badgeColor.withValues(alpha: 0.08),
+                ),
               ],
             ),
-          ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text('${item.studentName} · ${item.classLabel}'),
+                Text(
+                  item.copyCode,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+                if (!item.studentActive)
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade200,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      strings.inactiveBadge,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.grey.shade800,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }
@@ -200,20 +316,25 @@ class _MetricTile extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: Theme.of(context).colorScheme.primary, size: 28),
-            const SizedBox(height: 8),
+            Icon(icon, color: Theme.of(context).colorScheme.primary, size: 26),
+            const SizedBox(height: 6),
             Text(
               value,
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                   ),
             ),
-            const SizedBox(height: 4),
-            Text(label, style: Theme.of(context).textTheme.bodyMedium),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ],
         ),
       ),
@@ -221,77 +342,8 @@ class _MetricTile extends StatelessWidget {
   }
 }
 
-class _ScanPlaceholder extends StatelessWidget {
-  const _ScanPlaceholder({required this.strings});
-  final AppStrings strings;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(
-            Icons.qr_code_scanner_rounded,
-            size: 96,
-            color: Theme.of(context).colorScheme.primary,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            strings.scanPrompt,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 24),
-          OutlinedButton.icon(
-            onPressed: () {},
-            icon: const Icon(Icons.search_rounded),
-            label: Text(strings.manualSearch),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SectionPlaceholder extends StatelessWidget {
-  const _SectionPlaceholder({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.emptyText,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final String emptyText;
-
-  @override
-  Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 64, color: Theme.of(context).colorScheme.primary),
-            const SizedBox(height: 12),
-            Text(title, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Text(subtitle, style: Theme.of(context).textTheme.bodyMedium),
-            const SizedBox(height: 12),
-            Text(emptyText),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MorePlaceholder extends ConsumerWidget {
-  const _MorePlaceholder({
+class _MoreTab extends ConsumerWidget {
+  const _MoreTab({
     required this.strings,
     required this.currentLanguage,
   });
@@ -304,6 +356,7 @@ class _MorePlaceholder extends ConsumerWidget {
     final nextLang =
         currentLanguage == AppLanguage.ta ? AppLanguage.en : AppLanguage.ta;
     final nextLabel = nextLang == AppLanguage.ta ? 'தமிழ்' : 'English';
+    final hasIsar = ref.watch(isarProvider) != null;
 
     return ListView(
       children: [
@@ -315,11 +368,27 @@ class _MorePlaceholder extends ConsumerWidget {
           onTap: () =>
               ref.read(appLanguageProvider.notifier).setLanguage(nextLang),
         ),
+        if (hasIsar)
+          ListTile(
+            leading: const Icon(Icons.dataset_outlined),
+            title: Text(strings.loadSampleData),
+            minTileHeight: 60,
+            onTap: () async {
+              final loaded = await loadSampleDataIntoIsar(ref);
+              if (loaded && context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(strings.sampleDataLoaded)),
+                );
+              }
+            },
+          ),
         ListTile(
           leading: const Icon(Icons.settings_outlined),
           title: Text(strings.schoolSettings),
           minTileHeight: 60,
-          onTap: () {},
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const SchoolSettingsScreen()),
+          ),
         ),
         ListTile(
           leading: const Icon(Icons.manage_accounts_outlined),

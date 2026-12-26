@@ -115,6 +115,32 @@ class LocalSyncRepository {
         await _isar.bookCopyEntitys.put(entity);
       }
 
+      for (final raw in (changes['loans'] as List<dynamic>? ?? const [])) {
+        final m = raw as Map<String, dynamic>;
+        final returnedRaw = m['returned_at_client'] as String?;
+        final entity = LoanEntity()
+          ..remoteId = m['id'] as String
+          ..schoolId = m['school_id'] as String
+          ..copyId = m['copy_id'] as String
+          ..studentId = m['student_id'] as String
+          ..issuedByUserId = m['issued_by_user_id'] as String?
+          ..returnedToUserId = m['returned_to_user_id'] as String?
+          ..issuedAtClient = DateTime.parse(m['issued_at_client'] as String).toUtc()
+          ..returnedAtClient =
+              returnedRaw == null ? null : DateTime.parse(returnedRaw).toUtc()
+          ..dueDate = m['due_date'] as String
+          ..status = (m['status'] as String?) ?? 'active'
+          ..conditionOnIssue = (m['condition_on_issue'] as String?) ?? 'good'
+          ..conditionOnReturn = m['condition_on_return'] as String?
+          ..conflictWithLoanId = m['conflict_with_loan_id'] as String?
+          ..resolutionNote = m['resolution_note'] as String?
+          ..notes = m['notes'] as String?
+          ..syncStatus = 'synced'
+          ..isDeleted = (m['is_deleted'] as bool?) ?? false
+          ..syncVersion = (m['sync_version'] as num?)?.toInt() ?? 0;
+        await _isar.loanEntitys.put(entity);
+      }
+
       final meta = SyncMetaEntity()
         ..schoolId = schoolId
         ..lastSyncVersion = nextVersion

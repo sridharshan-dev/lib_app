@@ -4,7 +4,12 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lib_app/core/constants/enums.dart';
 import 'package:lib_app/core/constants/qr_format.dart';
+import 'package:lib_app/core/pdf/qr_label_pdf.dart';
 import 'package:lib_app/core/security/pin_service.dart';
+import 'package:lib_app/data/local/catalog_repository.dart';
+import 'package:lib_app/data/local/local_queries.dart';
+import 'package:lib_app/data/local/sample_seed.dart';
+import 'package:lib_app/data/local/students_csv_parser.dart';
 
 void main() {
   group('QrFormat', () {
@@ -70,6 +75,109 @@ void main() {
       );
       expect(QrFormat.parseAppQr('TM1:${firstCopy['copy_code']}'),
           firstCopy['copy_code']);
+    });
+
+    test('computeDaysOverdueIst respects IST boundary and ignores future dates',
+        () {
+      // 2027-02-15 20:00 UTC = 2027-02-16 01:30 IST
+      final nowUtc = DateTime.utc(2027, 2, 15, 20, 0);
+      expect(computeDaysOverdueIst('2027-02-16', nowUtc: nowUtc), 0);
+      expect(computeDaysOverdueIst('2027-02-15', nowUtc: nowUtc), 1);
+      expect(computeDaysOverdueIst('2027-01-17', nowUtc: nowUtc), 30);
+      expect(computeDaysOverdueIst('2027-02-20', nowUtc: nowUtc), 0);
+    });
+
+    test('SampleSeedData matches expected pilot structure with inactive overdue',
+        () {
+      final nowUtc = DateTime.utc(2027, 2, 15, 6, 0);
+      final payload = SampleSeedData.buildPullPayload(nowUtc: nowUtc);
+      final changes = payload['changes'] as Map<String, dynamic>;
+      final students = changes['students'] as List<dynamic>;
+      final loans = changes['loans'] as List<dynamic>;
+
+      expect(students.length, 4);
+      expect(loans.length, 2);
+      // Inactive student has the >30-day overdue loan.
+      final inactiveStudent =
+          students.firstWhere((s) => (s as Map)['is_active'] == false) as Map;
+      final overdueLoan = loans.firstWhere(
+        (l) => (l as Map)['student_id'] == inactiveStudent['id'],
+      ) as Map;
+      expect(
+        computeDaysOverdueIst(overdueLoan['due_date'] as String, nowUtc: nowUtc),
+        greaterThanOrEqualTo(30),
+      );
+    });
+  });
+
+  group('Catalog & A4 QR PDF', () {
+    test('nextCopySequenceNumber picks max 6-digit tail and increments', () {
+      expect(nextCopySequenceNumber(const []), 1);
+      expect(
+        nextCopySequenceNumber(const [
+          'TM-TM01-000001',
+          'TM-TM01-000012',
+          'TM-TM01-000005',
+          'INVALID-CODE',
+        ]),
+        13,
+      );
+    });
+
+    test('QrLabelPdfBuilder generates valid multi-label PDF bytes', () async {
+      final bytes = await QrLabelPdfBuilder.buildA4Sheet(const [
+        QrStickerData(
+          copyCode: 'TM-TM01-000001',
+          bookTitle: 'பூனைக்குட்டி பயணங்கள்',
+          shelf: 'A1',
+        ),
+        QrStickerData(
+          copyCode: 'TM-TM01-000002',
+          bookTitle: 'The Banyan Tree',
+          shelf: 'B1',
+        ),
+      ]);
+      expect(bytes.length, greaterThan(500));
+      // PDF files begin with `%PDF-`.
+      expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+    });
+  });
+
+  group('StudentsCsvParser (F11, N7)', () {
+    test('parses valid template file and normalizes 10-digit phones', () {
+      final csv = File('../docs/templates/students_import_template.csv')
+          .readAsStringSync();
+      final result = StudentsCsvParser.parse(csv);
+      expect(result.errors, isEmpty);
+      expect(result.rows.length, 4);
+      expect(result.rows.last.isActive, isFalse);
+
+      final normalized = StudentsCsvParser.parse(
+        'class_name,section,roll_number,first_name,gender,parent_phone,is_active\n'
+        '3,A,1,Kavya,girl,9876543210,true\n'
+        '3,A,1,Kavya Updated,girl,+91 98765 43210,true\n',
+      );
+      expect(normalized.errors, isEmpty);
+      expect(normalized.rows.length, 1);
+      expect(normalized.rows.first.firstName, 'Kavya Updated');
+      expect(normalized.rows.first.parentPhone, '+919876543210');
+    });
+
+    test('rejects photo columns per N7 and flags invalid rows', () {
+      final withPhoto = StudentsCsvParser.parse(
+        'class_name,section,roll_number,first_name,gender,parent_phone,is_active,photo_url\n'
+        '3,A,1,Kavya,girl,9876543210,true,https://example.org/a.jpg\n',
+      );
+      expect(withPhoto.rows, isEmpty);
+      expect(withPhoto.errors.first, contains('photo'));
+
+      final badRow = StudentsCsvParser.parse(
+        'class_name,section,roll_number,first_name,gender,parent_phone,is_active\n'
+        '3,A,1,Kavya,unknown,9876543210,true\n'
+        '3,A,2,Arun,boy,12345,true\n',
+      );
+      expect(badRow.rows, isEmpty);
+      expect(badRow.errors.length, 2);
     });
   });
 }

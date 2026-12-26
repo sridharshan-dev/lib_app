@@ -70,3 +70,17 @@ final syncStatusProvider =
     NotifierProvider<SyncStatusNotifier, SyncStatusSnapshot>(
   SyncStatusNotifier.new,
 );
+
+/// Active user role used for UI gating (real value comes from Firebase JWT / PIN in Step 5).
+/// Server-side RLS remains the authoritative security boundary (N8).
+class ActiveUserRoleNotifier extends Notifier<AppRole> {
+  @override
+  AppRole build() => AppRole.schoolAdmin;
+
+  void setRole(AppRole role) => state = role;
+}
+
+final activeUserRoleProvider =
+    NotifierProvider<ActiveUserRoleNotifier, AppRole>(
+  ActiveUserRoleNotifier.new,
+);

@@ -3,13 +3,23 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/l10n/app_strings.dart';
 import 'core/theme/app_theme.dart';
+import 'data/local/isar_service.dart';
 import 'presentation/app_shell.dart';
 import 'presentation/providers/app_providers.dart';
+import 'presentation/providers/database_providers.dart';
 import 'presentation/screens/language_picker_screen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const ProviderScope(child: LibraryApp()));
+  final isarService = await IsarService.open();
+  runApp(
+    ProviderScope(
+      overrides: [
+        isarProvider.overrideWithValue(isarService.isar),
+      ],
+      child: const LibraryApp(),
+    ),
+  );
 }
 
 class LibraryApp extends ConsumerWidget {
