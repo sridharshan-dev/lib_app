@@ -4,10 +4,13 @@ import 'package:isar_community/isar.dart';
 
 import '../../core/constants/enums.dart';
 import '../../data/local/catalog_repository.dart';
+import '../../data/local/collections.dart';
+import '../../data/local/lending_repository.dart';
 import '../../data/local/local_queries.dart';
 import '../../data/local/sample_seed.dart';
 import '../../data/local/settings_repository.dart';
 import '../../data/local/student_repository.dart';
+import '../../data/local/wishlist_repository.dart';
 import '../../data/sync/mock_sync_service.dart';
 import 'app_providers.dart';
 
@@ -38,6 +41,16 @@ final studentRepositoryProvider = Provider<StudentRepository?>((ref) {
 final settingsRepositoryProvider = Provider<SettingsRepository?>((ref) {
   final isar = ref.watch(isarProvider);
   return isar == null ? null : SettingsRepository(isar);
+});
+
+final lendingRepositoryProvider = Provider<LendingRepository?>((ref) {
+  final isar = ref.watch(isarProvider);
+  return isar == null ? null : LendingRepository(isar);
+});
+
+final wishListRepositoryProvider = Provider<WishListRepository?>((ref) {
+  final isar = ref.watch(isarProvider);
+  return isar == null ? null : WishListRepository(isar);
 });
 
 /// Currently selected school ID (defaults to pilot school until multi-school picker lands).
@@ -117,6 +130,25 @@ final studentsListProvider =
   final queries = ref.watch(localQueriesProvider);
   if (queries == null) return const [];
   return queries.loadStudentsWithClass();
+});
+
+/// Live Wish List items (`F9, F10`).
+final wishListItemsProvider =
+    FutureProvider<List<WishListItemEntity>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  final repo = ref.watch(wishListRepositoryProvider);
+  final schoolId = ref.watch(activeSchoolIdProvider);
+  if (repo == null) return const [];
+  return repo.listItems(schoolId);
+});
+
+/// Live double-issue conflict loans (`Q3`).
+final conflictLoansProvider = FutureProvider<List<LoanEntity>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  final repo = ref.watch(lendingRepositoryProvider);
+  final schoolId = ref.watch(activeSchoolIdProvider);
+  if (repo == null) return const [];
+  return repo.listConflictLoans(schoolId);
 });
 
 /// Loads deterministic sample data matching `supabase/seed.sql` into Isar.

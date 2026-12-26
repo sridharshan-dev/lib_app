@@ -5,11 +5,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lib_app/core/constants/enums.dart';
 import 'package:lib_app/core/constants/qr_format.dart';
 import 'package:lib_app/core/pdf/qr_label_pdf.dart';
+import 'package:lib_app/core/security/field_crypto_service.dart';
+import 'package:lib_app/core/security/local_session_service.dart';
 import 'package:lib_app/core/security/pin_service.dart';
 import 'package:lib_app/data/local/catalog_repository.dart';
+import 'package:lib_app/data/local/collections.dart';
+import 'package:lib_app/data/local/lending_repository.dart';
 import 'package:lib_app/data/local/local_queries.dart';
 import 'package:lib_app/data/local/sample_seed.dart';
 import 'package:lib_app/data/local/students_csv_parser.dart';
+import 'package:lib_app/data/local/wishlist_repository.dart';
 
 void main() {
   group('QrFormat', () {
@@ -178,6 +183,123 @@ void main() {
       );
       expect(badRow.rows, isEmpty);
       expect(badRow.errors.length, 2);
+    });
+  });
+
+  group('Lending & 5s Undo (F4–F6)', () {
+    test('computeDueDateIst respects IST midnight boundary', () {
+      // 2027-02-15 20:00 UTC = 2027-02-16 01:30 IST -> +7 days = 2027-02-23
+      final issuedUtc = DateTime.utc(2027, 2, 15, 20, 0);
+      expect(computeDueDateIst(issuedUtc, 7), '2027-02-23');
+      // 2027-02-15 10:00 UTC = 2027-02-15 15:30 IST -> +7 days = 2027-02-22
+      final dayIssuedUtc = DateTime.utc(2027, 2, 15, 10, 0);
+      expect(computeDueDateIst(dayIssuedUtc, 7), '2027-02-22');
+    });
+
+    test('UndoTicket.canUndo enforces strict 5-second syncAfter window', () {
+      final t0 = DateTime.utc(2027, 2, 15, 10, 0, 0);
+      final ticket = UndoTicket(
+        idempotencyKey: 'k1',
+        syncAfterUtc: t0.add(const Duration(seconds: 5)),
+        loanRemoteId: 'l1',
+        copyRemoteId: 'c1',
+        isReturn: false,
+        previousCopyStatus: 'on_shelf',
+        previousCopyCondition: 'good',
+        label: 'TM-TM01-000001 -> Kavya',
+      );
+      expect(ticket.canUndo(nowUtc: t0.add(const Duration(milliseconds: 4999))),
+          isTrue);
+      expect(ticket.canUndo(nowUtc: t0.add(const Duration(seconds: 5))), isFalse);
+      expect(ticket.canUndo(nowUtc: t0.add(const Duration(seconds: 10))), isFalse);
+    });
+  });
+
+  group('WishList sorting (F10)', () {
+    test('orders open before pledged/received and high before low priority', () {
+      WishListItemEntity item(String title, String status, String priority) =>
+          WishListItemEntity()
+            ..remoteId = title
+            ..schoolId = 's1'
+            ..title = title
+            ..status = status
+            ..priority = priority;
+
+      final sorted = sortWishList([
+        item('Received High', 'received', 'high'),
+        item('Open Low', 'open', 'low'),
+        item('Pledged High', 'pledged', 'high'),
+        item('Open High', 'open', 'high'),
+      ]);
+
+      expect(
+        sorted.map((e) => e.title).toList(),
+        ['Open High', 'Open Low', 'Pledged High', 'Received High'],
+      );
+    });
+  });
+
+  group('FieldCryptoService & LocalSession (N6, N7)', () {
+    test('encrypts and decrypts parent phone with per-class AES-256-GCM key', () {
+      final keyA = FieldCryptoService.generateKeyBytes();
+      final keyB = FieldCryptoService.generateKeyBytes();
+      const phone = '+919876543210';
+
+      final env1 = FieldCryptoService.encryptWithKey(keyBytes: keyA, plaintext: phone);
+      final env2 = FieldCryptoService.encryptWithKey(keyBytes: keyA, plaintext: phone);
+
+      expect(FieldCryptoService.isEncryptedEnvelope(env1), isTrue);
+      // Random IV guarantees identical plaintexts produce distinct ciphertexts.
+      expect(env1, isNot(env2));
+      // Plaintext never leaks inside envelope.
+      expect(env1.contains('9876543210'), isFalse);
+
+      expect(FieldCryptoService.decryptWithKey(keyBytes: keyA, storedValue: env1), phone);
+      // Wrong class key fails cleanly (returns null).
+      expect(FieldCryptoService.decryptWithKey(keyBytes: keyB, storedValue: env1), isNull);
+    });
+
+    test('canViewParentPhone mirrors server RBAC rules', () {
+      expect(
+        FieldCryptoService.canViewParentPhone(
+          role: AppRole.superAdmin,
+          assignedClassIds: const {},
+          classId: 'c5',
+        ),
+        isTrue,
+      );
+      expect(
+        FieldCryptoService.canViewParentPhone(
+          role: AppRole.schoolAdmin,
+          assignedClassIds: const {},
+          classId: 'c5',
+        ),
+        isTrue,
+      );
+      expect(
+        FieldCryptoService.canViewParentPhone(
+          role: AppRole.teacher,
+          assignedClassIds: const {'c3'},
+          classId: 'c3',
+        ),
+        isTrue,
+      );
+      expect(
+        FieldCryptoService.canViewParentPhone(
+          role: AppRole.teacher,
+          assignedClassIds: const {'c3'},
+          classId: 'c5',
+        ),
+        isFalse,
+      );
+    });
+
+    test('CachedUserProfile round-trips JSON cleanly', () {
+      final original = CachedUserProfile.seedProfiles().last;
+      final restored = CachedUserProfile.fromJson(original.toJson());
+      expect(restored.userId, original.userId);
+      expect(restored.role, AppRole.teacher);
+      expect(restored.assignedClassIds, ['c0000003-0000-4000-8000-000000000003']);
     });
   });
 }

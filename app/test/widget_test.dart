@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lib_app/core/constants/enums.dart';
+import 'package:lib_app/core/security/local_session_service.dart';
 import 'package:lib_app/data/local/collections.dart';
 import 'package:lib_app/data/local/local_queries.dart';
 import 'package:lib_app/main.dart';
@@ -88,6 +89,9 @@ void main() {
     expect(find.text('The Banyan Tree'), findsOneWidget);
     expect(find.text('33d overdue'), findsOneWidget);
     expect(find.text('Inactive'), findsOneWidget);
+    // 30+ day overdue card shows F9 Confirm Lost / Keep Overdue prompts for admins.
+    expect(find.text('Confirm Lost'), findsOneWidget);
+    expect(find.text('Keep Overdue'), findsOneWidget);
   });
 
   testWidgets('Books tab filters live titles and opens Scan manual fallback',
@@ -129,9 +133,10 @@ void main() {
     expect(find.text('The Banyan Tree'), findsOneWidget);
     expect(find.text('Arun Kumar · 1 / 2 on shelf'), findsOneWidget);
 
-    // Open Scan tab and open manual search sheet.
+    // Open Scan tab and confirm Class Lending Mode & manual fallback exist.
     await tester.tap(find.text('Scan'));
     await tester.pumpAndSettle();
+    expect(find.text('Class Lending Mode'), findsOneWidget);
     await tester.tap(find.text('Search by copy ID or title'));
     await tester.pumpAndSettle();
     expect(find.text('No matching books found'), findsOneWidget);
@@ -193,6 +198,37 @@ void main() {
     expect(find.text('Skip Saturdays for SMS'), findsOneWidget);
     expect(find.text('SMS Reminder Templates'), findsOneWidget);
   });
+
+  testWidgets('More tab opens Switch User / Lock PIN screen', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          languagePickerDoneProvider.overrideWith(() => _DoneLanguagePicker()),
+          appLanguageProvider.overrideWith(() => _EnglishLanguage()),
+          connectivityStateProvider.overrideWith(
+            (ref) => Stream.value(ConnectionSyncState.offline),
+          ),
+          localSessionServiceProvider.overrideWithValue(_FakeSessionService()),
+        ],
+        child: const LibraryApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('More'));
+    await tester.pumpAndSettle();
+    expect(find.text('Switch User / Lock PIN'), findsOneWidget);
+    await tester.tap(find.text('Switch User / Lock PIN'));
+    await tester.pumpAndSettle();
+    expect(find.text('Headmaster (Test)'), findsOneWidget);
+    expect(find.text('Class 3 Teacher (Test)'), findsOneWidget);
+  });
+}
+
+class _FakeSessionService extends LocalSessionService {
+  @override
+  Future<List<CachedUserProfile>> loadProfiles() async =>
+      CachedUserProfile.seedProfiles();
 }
 
 class _DoneLanguagePicker extends LanguagePickerDoneNotifier {

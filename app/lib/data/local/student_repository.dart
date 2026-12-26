@@ -3,16 +3,24 @@ import 'dart:convert';
 import 'package:isar_community/isar.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/security/field_crypto_service.dart';
 import 'collections.dart';
 import 'students_csv_parser.dart';
 
 /// Offline-first CRUD and CSV bulk import repository for Students (`F11, N7`).
 /// Strictly stores only minimal fields — NO child photos.
+/// Encrypts `parent_phone_enc` with a per-class AES-256-GCM key (`N6, N7`).
 class StudentRepository {
-  StudentRepository(this._isar, {Uuid? uuid}) : _uuid = uuid ?? const Uuid();
+  StudentRepository(
+    this._isar, {
+    Uuid? uuid,
+    FieldCryptoService? crypto,
+  })  : _uuid = uuid ?? const Uuid(),
+        _crypto = crypto ?? FieldCryptoService();
 
   final Isar _isar;
   final Uuid _uuid;
+  final FieldCryptoService _crypto;
 
   static const Duration _undoHold = Duration(seconds: 5);
 
@@ -82,6 +90,11 @@ class StudentRepository {
             .findFirst();
       }
 
+      final encryptedPhone = await _crypto.encryptForClass(
+        classId: cls.remoteId,
+        plaintext: normalizedPhone,
+      );
+
       student ??= StudentEntity()..remoteId = _uuid.v4();
       student
         ..schoolId = schoolId
@@ -89,8 +102,7 @@ class StudentRepository {
         ..firstName = firstName.trim()
         ..rollNumber = rollNumber.trim()
         ..gender = gender
-        // Placeholder until per-class AES encryption wrapper is wired (Step 5).
-        ..parentPhoneEnc = normalizedPhone
+        ..parentPhoneEnc = encryptedPhone
         ..isActive = isActive
         ..isDeleted = false;
 

@@ -3,15 +3,22 @@ import 'dart:convert';
 import 'package:isar_community/isar.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/security/field_crypto_service.dart';
 import '../local/collections.dart';
 
 /// Applies `sync-pull` payloads into Isar and manages the persisted 5-second
 /// undo outbox (`PendingMutationEntity.syncAfter`) per `docs/api_contract.md`.
 class LocalSyncRepository {
-  LocalSyncRepository(this._isar, {Uuid? uuid}) : _uuid = uuid ?? const Uuid();
+  LocalSyncRepository(
+    this._isar, {
+    Uuid? uuid,
+    FieldCryptoService? crypto,
+  })  : _uuid = uuid ?? const Uuid(),
+        _crypto = crypto ?? FieldCryptoService();
 
   final Isar _isar;
   final Uuid _uuid;
+  final FieldCryptoService _crypto;
 
   static const Duration undoHoldDuration = Duration(seconds: 5);
 
@@ -22,6 +29,18 @@ class LocalSyncRepository {
   }) async {
     final changes = (payload['changes'] as Map<String, dynamic>?) ?? const {};
     final nextVersion = (payload['next_version'] as num?)?.toInt() ?? 0;
+
+    // Encrypt parent phones OUTSIDE the Isar write transaction to avoid
+    // holding a DB lock across secure-storage platform calls (N6, N7).
+    final encryptedPhonesByStudentId = <String, String?>{};
+    for (final raw in (changes['students'] as List<dynamic>? ?? const [])) {
+      final m = raw as Map<String, dynamic>;
+      encryptedPhonesByStudentId[m['id'] as String] =
+          await _crypto.encryptForClass(
+        classId: m['class_id'] as String,
+        plaintext: m['parent_phone'] as String?,
+      );
+    }
 
     await _isar.writeTxn(() async {
       for (final raw in (changes['schools'] as List<dynamic>? ?? const [])) {
@@ -67,15 +86,15 @@ class LocalSyncRepository {
 
       for (final raw in (changes['students'] as List<dynamic>? ?? const [])) {
         final m = raw as Map<String, dynamic>;
+        final studentId = m['id'] as String;
         final entity = StudentEntity()
-          ..remoteId = m['id'] as String
+          ..remoteId = studentId
           ..schoolId = m['school_id'] as String
           ..classId = m['class_id'] as String
           ..firstName = m['first_name'] as String
           ..rollNumber = m['roll_number'] as String
           ..gender = m['gender'] as String
-          // Placeholder encoding until class-scoped AES key wrapper is wired.
-          ..parentPhoneEnc = m['parent_phone'] as String?
+          ..parentPhoneEnc = encryptedPhonesByStudentId[studentId]
           ..isActive = (m['is_active'] as bool?) ?? true
           ..isDeleted = (m['is_deleted'] as bool?) ?? false
           ..syncVersion = (m['sync_version'] as num?)?.toInt() ?? 0;

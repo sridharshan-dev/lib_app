@@ -173,4 +173,86 @@ class AppStrings {
   String get tamilLimitWarning => isTamil
       ? '70 எழுத்துகளுக்கு மேல் = 2+ SMS கட்டணம்!'
       : 'Over 70 chars = 2+ Unicode SMS credits!';
+
+  // Lending, Class Mode & Returns (F4–F6, F9)
+  String get issueBook => isTamil ? 'புத்தகம் வழங்கு' : 'Issue Book';
+  String get returnBook => isTamil ? 'திருப்பிப் பெறு' : 'Return Book';
+  String get classLendingMode => isTamil ? 'வகுப்பு வழங்கல்' : 'Class Lending Mode';
+  String get selectClass => isTamil ? 'வகுப்பைத் தேர்ந்தெடு' : 'Select Class';
+  String get selectStudent => isTamil ? 'மாணவரைத் தேர்ந்தெடு' : 'Select Student';
+  String get limitBlockedTitle =>
+      isTamil ? 'புத்தக வரம்பு எட்டப்பட்டது' : 'Borrowing Limit Reached';
+  String get limitBlockedBody => isTamil
+      ? 'இந்த மாணவர் ஏற்கனவே வைத்திருக்கும் புத்தகங்கள்:'
+      : 'This student currently holds:';
+  String get confirmIssue => isTamil ? 'வழங்கலை உறுதிசெய்' : 'Confirm Issue';
+  String get confirmReturn => isTamil ? 'திரும்பப்பெறலை உறுதிசெய்' : 'Confirm Return';
+  String get damagedWishNote => isTamil
+      ? 'சேதமடைந்ததாக குறித்தால் விருப்பப் பட்டியலில் சேர்க்கப்படும் (F9).'
+      : 'Marking as damaged automatically adds a Wish List item (F9).';
+  String get skipStudent => isTamil ? 'தவிர்' : 'Skip';
+  String get finishSession => isTamil ? 'முடி' : 'Finish';
+  String get returnNotesHint => isTamil ? 'குறிப்புகள் (விருப்பம்)' : 'Notes (optional)';
+  String get actionUndone => isTamil ? 'செயல் திரும்பப் பெறப்பட்டது' : 'Action undone';
+  String get undoExpired => isTamil
+      ? '5 வினாடிகள் முடிந்துவிட்டன; ஒத்திசைவுக்கு அனுப்பப்பட்டது'
+      : '5s undo window expired; queued for sync';
+  String get issuedSuccess => isTamil ? 'புத்தகம் வழங்கப்பட்டது' : 'Book issued';
+  String get returnedSuccess => isTamil ? 'புத்தகம் பெறப்பட்டது' : 'Book returned';
+  String get copyNotOnShelf =>
+      isTamil ? 'இந்த நகல் அலமாரியில் இல்லை' : 'This copy is not on the shelf';
+  String get enterCopyId => isTamil ? 'நகல் எண் / QR' : 'Copy ID or QR';
+  String get scanNextCopy => isTamil ? 'வழங்கு & அடுத்து' : 'Issue & Next';
+  String get sessionComplete =>
+      isTamil ? 'வகுப்பு வழங்கல் முடிந்தது' : 'Class lending session complete';
+  String get duePrefix => isTamil ? 'கடைசி தேதி' : 'Due';
+
+  // Lost Prompt, Wish List & Conflict Notifications (F9, F10, Q3)
+  String get confirmLost => isTamil ? 'காணாமல் உறுதி' : 'Confirm Lost';
+  String get keepOverdue => isTamil ? 'தாமதத்தில் வை' : 'Keep Overdue';
+  String get markedLostAddedWish => isTamil
+      ? 'காணாமல் போனதாகக் குறிக்கப்பட்டு விருப்பப் பட்டியலில் சேர்க்கப்பட்டது'
+      : 'Marked Lost and added to Wish List';
+  String get keptOnOverdueList => isTamil
+      ? 'புத்தகம் தாமதப் பட்டியலில் தொடர்ந்து இருக்கும்'
+      : 'Kept active on the overdue list';
+  String get addWishItem => isTamil ? 'தேவை சேர்' : 'Add Wish Item';
+  String get editWishItem => isTamil ? 'தேவை திருத்து' : 'Edit Wish Item';
+  String get priorityLabel => isTamil ? 'முன்னுரிமை' : 'Priority';
+  String get qtyNeededLabel => isTamil ? 'எண்ணிக்கை' : 'Qty Needed';
+  String get reasonLabel => isTamil ? 'காரணம்' : 'Reason';
+  String get markPledged => isTamil ? 'உறுதியளிக்கப்பட்டது' : 'Mark Pledged';
+  String get markReceived => isTamil ? 'பெறப்பட்டது' : 'Mark Received';
+  String get filterAll => isTamil ? 'அனைத்தும்' : 'All';
+  String get notificationsTitle =>
+      isTamil ? 'அறிவிப்புகள் & முரண்பாடுகள்' : 'Notifications & Conflicts';
+  String get conflictsSection =>
+      isTamil ? 'இரட்டை வழங்கல் முரண்பாடுகள்' : 'Double-Issue Conflicts';
+  String get noNotifications =>
+      isTamil ? 'புதிய அறிவிப்புகள் இல்லை' : 'No alerts or conflicts';
+  String get keepEarlierLoan =>
+      isTamil ? 'முந்தைய கடனை வைத்திரு' : 'Keep Earlier Loan';
+  String get conflictResolved =>
+      isTamil ? 'முரண்பாடு தீர்க்கப்பட்டது' : 'Conflict resolved';
+
+  // Shared-Phone PIN Lock & Parent Phone Privacy (N6, N7)
+  String get switchUserLock =>
+      isTamil ? 'பயனர் மாற்றம் / PIN பூட்டு' : 'Switch User / Lock PIN';
+  String get chooseUserTitle =>
+      isTamil ? 'பயனரைத் தேர்ந்தெடுக்கவும்' : 'Choose User';
+  String get enterPinTitle => isTamil ? '4-இலக்க PIN உள்ளிடவும்' : 'Enter 4-Digit PIN';
+  String get setupPinTitle => isTamil ? 'புதிய 4-இலக்க PIN அமைக்கவும்' : 'Set Up 4-Digit PIN';
+  String get confirmPinTitle =>
+      isTamil ? 'PIN மீண்டும் உள்ளிடவும்' : 'Confirm 4-Digit PIN';
+  String get pinMismatch =>
+      isTamil ? 'PIN பொருந்தவில்லை. மீண்டும் முயற்சிக்கவும்.' : 'PINs did not match. Try again.';
+  String get pinWrong =>
+      isTamil ? 'தவறான PIN.' : 'Incorrect PIN.';
+  String get pinLockedOut => isTamil
+      ? '5 தவறான முயற்சிகள். ஆன்லைன் OTP உள்நுழைவு தேவை.'
+      : 'Locked after 5 failed attempts. Online OTP login required.';
+  String get pinSetSuccess => isTamil ? 'PIN சேமிக்கப்பட்டது' : 'PIN saved';
+  String get phoneRestricted =>
+      isTamil ? 'பாதுகாக்கப்பட்டது (இந்த வகுப்பு ஆசிரியருக்கு மட்டும்)' : 'Restricted (admins & class teacher only)';
+  String get backToUsers => isTamil ? 'பயனர் பட்டியல்' : 'Change User';
 }

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/enums.dart';
 import '../../core/l10n/app_strings.dart';
+import '../../core/security/field_crypto_service.dart';
 import '../../data/local/local_queries.dart';
 import '../../data/local/students_csv_parser.dart';
 import '../providers/app_providers.dart';
@@ -39,6 +40,19 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
     final repo = ref.read(studentRepositoryProvider);
     if (repo == null) return;
 
+    final activeUser = ref.read(activeUserProfileProvider);
+    final crypto = ref.read(fieldCryptoServiceProvider);
+    final decryptedPhone = existing == null
+        ? ''
+        : (await crypto.decryptIfAuthorized(
+              classId: existing.student.classId,
+              storedValue: existing.student.parentPhoneEnc,
+              role: activeUser.role,
+              assignedClassIds: activeUser.assignedClassIds.toSet(),
+            ) ??
+            '');
+    if (!mounted) return;
+
     final formKey = GlobalKey<FormState>();
     final nameCtrl =
         TextEditingController(text: existing?.student.firstName ?? '');
@@ -46,8 +60,7 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
     final sectionCtrl = TextEditingController(text: existing?.section ?? 'A');
     final rollCtrl =
         TextEditingController(text: existing?.student.rollNumber ?? '');
-    final phoneCtrl =
-        TextEditingController(text: existing?.student.parentPhoneEnc ?? '');
+    final phoneCtrl = TextEditingController(text: decryptedPhone);
     var gender = existing?.student.gender ?? 'girl';
     var isActive = existing?.student.isActive ?? true;
 
@@ -395,6 +408,12 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
                     itemBuilder: (context, idx) {
                       final item = filtered[idx];
                       final s = item.student;
+                      final activeUser = ref.watch(activeUserProfileProvider);
+                      final allowedPhone = FieldCryptoService.canViewParentPhone(
+                        role: activeUser.role,
+                        assignedClassIds: activeUser.assignedClassIds.toSet(),
+                        classId: s.classId,
+                      );
                       return Card(
                         margin: const EdgeInsets.only(bottom: 8),
                         child: ListTile(
@@ -413,7 +432,9 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                           subtitle: Text(
-                            '${strings.classLabel(item.className, item.section)} · ${strings.rollPrefix} ${s.rollNumber}',
+                            allowedPhone
+                                ? '${strings.classLabel(item.className, item.section)} · ${strings.rollPrefix} ${s.rollNumber}'
+                                : '${strings.classLabel(item.className, item.section)} · ${strings.rollPrefix} ${s.rollNumber} · 🔒',
                           ),
                           trailing: s.isActive
                               ? null

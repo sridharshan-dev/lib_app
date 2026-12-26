@@ -7,9 +7,12 @@ import '../data/local/local_queries.dart';
 import 'providers/app_providers.dart';
 import 'providers/database_providers.dart';
 import 'screens/books_screen.dart';
+import 'screens/notifications_screen.dart';
+import 'screens/pin_lock_screen.dart';
 import 'screens/scan_screen.dart';
 import 'screens/school_settings_screen.dart';
 import 'screens/students_screen.dart';
+import 'screens/wish_list_screen.dart';
 
 /// Persistent 5-tab navigation shell (`Home`, `Scan` center, `Books`, `Students`, `More`)
 /// backed by live `isar_community` queries and `connectivity_plus` status badge (N1, N5).
@@ -21,6 +24,8 @@ class AppShell extends ConsumerWidget {
     final tabIndex = ref.watch(currentTabProvider);
     final language = ref.watch(appLanguageProvider);
     final syncSnapshot = ref.watch(liveSyncStatusProvider);
+    final conflictCount =
+        (ref.watch(conflictLoansProvider).value ?? const []).length;
     final strings = AppStrings.of(language);
 
     final pages = [
@@ -35,9 +40,17 @@ class AppShell extends ConsumerWidget {
       appBar: AppBar(
         title: Text(strings.appTitle),
         actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: _SyncStatusBadge(snapshot: syncSnapshot, strings: strings),
+          _SyncStatusBadge(snapshot: syncSnapshot, strings: strings),
+          IconButton(
+            tooltip: strings.notificationsTitle,
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const NotificationsScreen()),
+            ),
+            icon: Badge(
+              isLabelVisible: conflictCount > 0,
+              label: Text('$conflictCount'),
+              child: const Icon(Icons.notifications_outlined),
+            ),
           ),
         ],
       ),
@@ -219,14 +232,15 @@ class _HomeTab extends ConsumerWidget {
   }
 }
 
-class _OverdueLoanCard extends StatelessWidget {
+class _OverdueLoanCard extends ConsumerWidget {
   const _OverdueLoanCard({required this.item, required this.strings});
   final OverdueLoanItem item;
   final AppStrings strings;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final isLostPrompt = item.daysOverdue >= 30;
+    final isAdmin = ref.watch(activeUserRoleProvider) != AppRole.teacher;
     final badgeColor =
         isLostPrompt ? Colors.red.shade700 : Colors.orange.shade800;
 
@@ -294,6 +308,49 @@ class _OverdueLoanCard extends StatelessWidget {
                   ),
               ],
             ),
+            if (isLostPrompt && isAdmin) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () async {
+                        await ref
+                            .read(lendingRepositoryProvider)
+                            ?.rejectLostPrompt(item.loanId);
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(strings.keptOnOverdueList)),
+                          );
+                        }
+                      },
+                      child: Text(strings.keepOverdue),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: () async {
+                        final wish = await ref
+                            .read(lendingRepositoryProvider)
+                            ?.confirmLostLoan(item.loanId);
+                        if (wish != null) {
+                          ref.read(dataRevisionProvider.notifier).bump();
+                        }
+                        if (context.mounted && wish != null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(strings.markedLostAddedWish),
+                            ),
+                          );
+                        }
+                      },
+                      child: Text(strings.confirmLost),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -357,9 +414,19 @@ class _MoreTab extends ConsumerWidget {
         currentLanguage == AppLanguage.ta ? AppLanguage.en : AppLanguage.ta;
     final nextLabel = nextLang == AppLanguage.ta ? 'தமிழ்' : 'English';
     final hasIsar = ref.watch(isarProvider) != null;
+    final activeUser = ref.watch(activeUserProfileProvider);
 
     return ListView(
       children: [
+        ListTile(
+          leading: const Icon(Icons.switch_account_rounded),
+          title: Text(strings.switchUserLock),
+          subtitle: Text('${activeUser.fullName} · ${activeUser.role.wireValue}'),
+          minTileHeight: 60,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const PinLockScreen()),
+          ),
+        ),
         ListTile(
           leading: const Icon(Icons.translate_rounded),
           title: Text(strings.switchLanguage),
@@ -382,6 +449,14 @@ class _MoreTab extends ConsumerWidget {
               }
             },
           ),
+        ListTile(
+          leading: const Icon(Icons.favorite_border_rounded),
+          title: Text(strings.wishList),
+          minTileHeight: 60,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const WishListScreen()),
+          ),
+        ),
         ListTile(
           leading: const Icon(Icons.settings_outlined),
           title: Text(strings.schoolSettings),

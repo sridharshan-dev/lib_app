@@ -6,10 +6,14 @@ import '../../core/constants/enums.dart';
 import '../../core/constants/qr_format.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../data/local/catalog_repository.dart';
+import '../../data/local/lending_repository.dart';
 import '../providers/app_providers.dart';
 import '../providers/database_providers.dart';
 import 'book_detail_screen.dart';
 import 'book_form_screen.dart';
+import 'class_lending_screen.dart';
+import 'issue_book_screen.dart';
+import 'return_book_screen.dart';
 
 /// Live camera QR scanner tab (`F3`) using bundled ML Kit (`mobile_scanner`).
 /// Camera activates only when [isActive] is true to preserve battery & RAM (`N2`).
@@ -129,10 +133,47 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     );
   }
 
+  void _showUndoSnackBar(UndoTicket ticket) {
+    final strings = AppStrings.of(ref.read(appLanguageProvider));
+    final message = ticket.isReturn
+        ? '${strings.returnedSuccess}: ${ticket.label}'
+        : '${strings.issuedSuccess}: ${ticket.label}';
+
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 5),
+          content: Text(message),
+          action: SnackBarAction(
+            label: strings.undoAction,
+            onPressed: () async {
+              final repo = ref.read(lendingRepositoryProvider);
+              if (repo == null) return;
+              final ok = await repo.undo(ticket);
+              if (!mounted) return;
+              if (ok) {
+                ref.read(dataRevisionProvider.notifier).bump();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(strings.actionUndone)),
+                );
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(strings.undoExpired)),
+                );
+              }
+            },
+          ),
+        ),
+      );
+  }
+
   Future<void> _showFoundCopySheet(CopyLookupResult result) async {
     final strings = AppStrings.of(ref.read(appLanguageProvider));
     final copy = result.copy;
     final book = result.book;
+    final canIssue = copy.status == 'on_shelf';
+    final canReturn = copy.status == 'borrowed';
 
     await showModalBottomSheet<void>(
       context: context,
@@ -164,8 +205,45 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
               ],
             ),
             const SizedBox(height: 16),
-            if (book != null)
+            if (canIssue) ...[
               FilledButton.icon(
+                onPressed: () async {
+                  Navigator.pop(ctx);
+                  final ticket = await Navigator.of(context).push<UndoTicket>(
+                    MaterialPageRoute(
+                      builder: (_) => IssueBookScreen(copy: copy, book: book),
+                    ),
+                  );
+                  if (ticket != null && mounted) _showUndoSnackBar(ticket);
+                },
+                icon: const Icon(Icons.output_rounded),
+                label: Text(strings.issueBook),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (canReturn) ...[
+              FilledButton.icon(
+                onPressed: () async {
+                  Navigator.pop(ctx);
+                  final lending = ref.read(lendingRepositoryProvider);
+                  if (lending == null) return;
+                  final activeLoan =
+                      await lending.getActiveLoanForCopy(copy.remoteId);
+                  if (activeLoan == null || !mounted) return;
+                  final ticket = await Navigator.of(context).push<UndoTicket>(
+                    MaterialPageRoute(
+                      builder: (_) => ReturnBookScreen(activeLoan: activeLoan),
+                    ),
+                  );
+                  if (ticket != null && mounted) _showUndoSnackBar(ticket);
+                },
+                icon: const Icon(Icons.assignment_return_rounded),
+                label: Text(strings.returnBook),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (book != null)
+              OutlinedButton.icon(
                 onPressed: () {
                   Navigator.pop(ctx);
                   Navigator.of(context).push(
@@ -343,6 +421,14 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
             onPressed: _openManualSearch,
             icon: const Icon(Icons.search_rounded),
             label: Text(strings.manualSearch),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ClassLendingScreen()),
+            ),
+            icon: const Icon(Icons.groups_rounded),
+            label: Text(strings.classLendingMode),
           ),
         ],
       ),

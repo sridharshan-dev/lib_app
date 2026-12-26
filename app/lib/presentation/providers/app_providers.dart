@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants/enums.dart';
+import '../../core/security/field_crypto_service.dart';
+import '../../core/security/local_session_service.dart';
+import '../../core/security/pin_service.dart';
 
 /// Selected UI language (`ta` or `en`), switchable anytime (N4).
 class AppLanguageNotifier extends Notifier<AppLanguage> {
@@ -71,13 +74,50 @@ final syncStatusProvider =
   SyncStatusNotifier.new,
 );
 
-/// Active user role used for UI gating (real value comes from Firebase JWT / PIN in Step 5).
-/// Server-side RLS remains the authoritative security boundary (N8).
+final fieldCryptoServiceProvider = Provider<FieldCryptoService>(
+  (ref) => FieldCryptoService(),
+);
+
+final pinServiceProvider = Provider<PinService>(
+  (ref) => PinService(),
+);
+
+final localSessionServiceProvider = Provider<LocalSessionService>(
+  (ref) => LocalSessionService(),
+);
+
+/// Active unlocked user profile on this shared phone (`N6, N7`).
+/// Defaults to the seeded School Admin profile for offline Phase 1 dev until
+/// live Firebase Phone OTP login is wired.
+class ActiveUserProfileNotifier extends Notifier<CachedUserProfile> {
+  @override
+  CachedUserProfile build() => CachedUserProfile.seedProfiles()[1];
+
+  void switchUser(CachedUserProfile profile) => state = profile;
+}
+
+final activeUserProfileProvider =
+    NotifierProvider<ActiveUserProfileNotifier, CachedUserProfile>(
+  ActiveUserProfileNotifier.new,
+);
+
+/// Active user role used for UI gating (server-side RLS remains authoritative, N8).
 class ActiveUserRoleNotifier extends Notifier<AppRole> {
   @override
-  AppRole build() => AppRole.schoolAdmin;
+  AppRole build() => ref.watch(activeUserProfileProvider).role;
 
-  void setRole(AppRole role) => state = role;
+  void setRole(AppRole role) {
+    final current = ref.read(activeUserProfileProvider);
+    ref.read(activeUserProfileProvider.notifier).switchUser(
+          CachedUserProfile(
+            userId: current.userId,
+            fullName: current.fullName,
+            role: role,
+            schoolIds: current.schoolIds,
+            assignedClassIds: current.assignedClassIds,
+          ),
+        );
+  }
 }
 
 final activeUserRoleProvider =
