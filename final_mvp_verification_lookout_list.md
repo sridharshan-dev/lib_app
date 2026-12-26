@@ -35,7 +35,7 @@ Use this list before deploying Phase 1 to the pilot school to confirm every crit
 ## 4. Reminders, Holidays & Wish List Loop
 - [ ] **Holiday & Sunday Skip Test (`F8, F12`):** Add tomorrow's date as a holiday in School Settings and test on a Sunday (plus configurable Saturday). Verify the **8:00 AM daily SMS job (MSG91) skips sending reminders** on non-school days.
 - [ ] **Duplicate Reminder Protection (`F8`):** Trigger the 8:00 AM reminder job twice manually in staging. Confirm the `Reminder` table blocks sending the same message twice in one day to the same parent.
-- [ ] **30-Day Lost → Wish List Flow (`F9, F10`):** Age a test loan to 30 days overdue. Verify the admin prompt appears, marking it **Lost** auto-creates a **Wish List** item, and the same happens when returning a copy marked **Damaged**.
+- [ ] **30-Day Lost → Wish List Flow (`F9, F10`):** Age a test loan to 30 days overdue. Verify the admin prompt appears: **rejecting** keeps the loan on the overdue list; **confirming Lost** auto-creates a **Wish List** item (and the same happens when returning a copy marked **Damaged**).
 
 ---
 

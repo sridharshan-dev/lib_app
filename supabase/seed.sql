@@ -21,16 +21,16 @@ INSERT INTO school_holidays (id, school_id, holiday_date, label) VALUES
   ('f0000001-0000-4000-8000-000000000001', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', '2027-01-14', 'Pongal')
 ON CONFLICT (id) DO NOTHING;
 
--- Draft Tamil & English SMS templates (replace with final DLT-approved text & IDs)
+-- Draft Tamil & English SMS templates (Tamil <= 70 chars for 1 UCS-2 SMS credit; replace with final DLT-approved text & IDs)
 INSERT INTO reminder_templates (id, school_id, reminder_type, channel, language, body_template, dlt_template_id) VALUES
   ('f1000001-0000-4000-8000-000000000001', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'overdue_day_1', 'sms', 'ta',
-   'அன்புள்ள பெற்றோரே, {{student_name}} வாங்கிய "{{book_title}}" நூல் {{due_date}} அன்று திருப்பித் தர வேண்டியிருந்தது. தயவுசெய்து நாளை பள்ளிக்கு அனுப்பவும்.', NULL),
+   '{{student_name}}: "{{book_title}}" ({{due_date}}) நூலை திருப்பவும்.', NULL),
   ('f1000001-0000-4000-8000-000000000002', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'overdue_day_1', 'sms', 'en',
-   'Dear parent, "{{book_title}}" borrowed by {{student_name}} was due on {{due_date}}. Please send it back to school tomorrow.', NULL),
+   'Library reminder: {{student_name}}, please return "{{book_title}}" (due {{due_date}}).', NULL),
   ('f1000001-0000-4000-8000-000000000003', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'overdue_day_7', 'sms', 'ta',
-   'நினைவூட்டல்: {{student_name}} வாங்கிய "{{book_title}}" நூல் 7 நாட்களாக தாமதமாக உள்ளது. தயவுசெய்து பள்ளி நூலகத்தில் திருப்பித் தரவும்.', NULL),
+   '7 நாள் தாமதம் - {{student_name}}: "{{book_title}}" திருப்பவும்.', NULL),
   ('f1000001-0000-4000-8000-000000000004', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'overdue_day_7', 'sms', 'en',
-   'Reminder: "{{book_title}}" borrowed by {{student_name}} is 7 days overdue. Please return it to the school library.', NULL)
+   '7 days overdue: {{student_name}}, please return "{{book_title}}" to the school library.', NULL)
 ON CONFLICT (id) DO NOTHING;
 
 -- 2. Test Users (one per role; replace firebase_uid with staging Firebase UIDs)

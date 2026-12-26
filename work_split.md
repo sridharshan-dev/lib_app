@@ -9,7 +9,7 @@
 
 | Owner | Primary Focus | Repo Ownership |
 | :--- | :--- | :--- |
-| **Person A** | **Mobile App, Offline Engine & UX** *(Flutter, Isar v3, Riverpod, Tamil UI, QR/PDF on-device)* | `app/`, `docs/teacher_quick_guide_ta.md` |
+| **Person A** | **Mobile App, Offline Engine & UX** *(Flutter `3.50.4`, `isar_community`, Riverpod, Tamil UI, QR/PDF on-device)* | `app/`, `docs/teacher_quick_guide_ta.md` |
 | **Person B** | **Backend, Security, Messaging, CI/CD & Web** *(Supabase, Firebase Auth JWT, MSG91, GitHub Actions, Next.js on Vercel)* | `supabase/`, `web/`, `.github/workflows/`, `docs/setup_and_admin_guide.md` |
 | **Shared** | API/sync contract, Phase 0 client kickoff, bi-weekly APK review, UAT & Play Store release | `docs/api_contract.md`, `decisions.md` |
 
@@ -20,7 +20,7 @@
 ## Day-1 Shared Contract (Freeze Before Parallel Coding)
 Both people finish this together in the first 1–2 days so no one blocks the other:
 - [ ] **Sync & RPC Contract:** Exact JSON payloads for push/pull sync, `idempotency_key`, UTC `client_timestamp`, `CONFLICT_FLAGGED` response shape, and error codes.
-- [ ] **Data Model Alignment:** Postgres table/column names mapped 1:1 to Isar v3 collections (including `deleted_at`, `is_deleted`, minimal student fields, `Reminder` uniqueness key, and `school_settings`).
+- [ ] **Data Model Alignment:** Postgres table/column names mapped 1:1 to `isar_community` collections (including `deleted_at`, `is_deleted`, minimal student fields, `Reminder` uniqueness key, and `school_settings`).
 - [ ] **Firebase → Supabase JWT Claims:** Agree claim structure (`role`, `school_ids`, `assigned_class_ids`) used by both Supabase RLS and Flutter UI/local encryption scoping.
 - [ ] **CSV/Excel Formats:** Column templates for student bulk import (`F11`) and full data export (`N9`).
 
@@ -73,7 +73,7 @@ Both people finish this together in the first 1–2 days so no one blocks the ot
   - [ ] Return flow with condition logging (`F6`).
   - [ ] **5-second Undo (`F6`):** persisted Isar `sync_after` (+5s) hold that survives backgrounding.
 - [ ] **Offline-First Engine & UI (`N1`):**
-  - [ ] Isar v3 local-first repository layer for all daily actions.
+  - [ ] `isar_community` local-first repository layer for all daily actions.
   - [ ] Background sync worker (`connectivity_plus` / WorkManager) sending idempotent payloads.
   - [ ] Persistent sync status indicator (Online / Offline / Syncing / Pending count).
   - [ ] Admin notification UI for `CONFLICT_FLAGGED` double-issue loans + resolution action.
@@ -115,7 +115,7 @@ Both people finish this together in the first 1–2 days so no one blocks the ot
 ### Person B (Backend, Messaging & Public Web)
 - [ ] **F15 (Backend):** Strict multi-school RLS scoping verification + cross-school Super Admin aggregate views/RPCs.
 - [ ] **F16 (Backend):** Donation schema, RLS (block School Admins), audit logging, and bulk copy creation RPC.
-- [ ] **WhatsApp Business API (`F8` expansion):** Add WhatsApp provider + Meta Tamil Utility templates alongside MSG91 SMS fallback.
+- [ ] **WhatsApp Business API (`F8` expansion):** Add **Meta Cloud API (direct, ₹0 platform fee)** + Meta Tamil Utility templates alongside MSG91 SMS fallback.
 - [ ] **F17 (Public Web):** Build **Next.js on Vercel** public donor web page (no login) reading live public wish list view + `"Adopt a book"` pledge form linking to Tend and Mend's payment link (zero student PII exposed).
 
 ---
@@ -128,7 +128,7 @@ Both people finish this together in the first 1–2 days so no one blocks the ot
 
 ### Person B (Analytics, Reports & Public Impact)
 - [ ] **F18 (Backend):** Optimized SQL views/RPCs for impact metrics (per school & monthly aggregations).
-- [ ] **F19 (Must):** Automated monthly PDF report generator per school (Edge Function + `pg_cron` + automated email delivery).
+- [ ] **F19 (Must):** Automated monthly PDF report generator per school (Edge Function + `pg_cron` + automated email delivery via **Resend Free tier: 3,000 emails/mo = ₹0**).
 - [ ] **F20 (Should):** Public impact page in **Next.js on Vercel** with shareable link (non-PII aggregate metrics).
 
 ---

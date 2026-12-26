@@ -60,7 +60,7 @@
 - [ ] **Undo (`F6` & Edge Case):** 5-second undo banner/button after issue or return that persists a `sync_after` (+5s) hold in Isar (survives backgrounding) and reverses the local write **before** it syncs.
 
 ### 1.5 Offline-First Engine & Sync (`N1`)
-- [ ] Write every daily action (issue, return, condition log, review, student lookup) to local **Isar (v3)** first.
+- [ ] Write every daily action (issue, return, condition log, review, student lookup) to local **`isar_community`** first.
 - [ ] Automatic background sync when connectivity is detected.
 - [ ] Visible sync status indicator (Online / Offline / Syncing / Pending count).
 - [ ] Idempotent sync payload + conflict handling: if two phones issue the same copy offline, compare pure `client_timestamp` — keep the earlier loan and flag the later loan (`CONFLICT_FLAGGED`) to the school admin.
@@ -73,7 +73,7 @@
   - [ ] 7 days late: send 2nd reminder and flag the child.
   - [ ] Editable English + Tamil message templates and editable 1/7/30-day intervals per school stored in DB.
   - [ ] Log every sent message in `Reminder` table so no parent gets the same message twice in one day.
-- [ ] **F9 (Must):** At 30 days late, prompt school admin to mark as **Lost**. Marking **Lost** or **Damaged** automatically creates a Wish List item.
+- [ ] **F9 (Must):** At 30 days late, prompt school admin to **confirm Lost** or **reject** (keeping unconfirmed loans on the overdue list). Marking **Lost** or **Damaged** automatically creates a Wish List item.
 - [ ] **F10 (Must):** Wish list — add, edit, prioritize, and mark items as `pledged` or `received`.
 
 ### 1.7 Non-Functional Requirements (`N2–N9`)
@@ -98,13 +98,13 @@
   - [ ] Combined Super Admin view across all schools.
 - [ ] **F16 (Must):** Donation intake: log donor, books received, suitability flag, bulk add to stock (with new QR codes), and `"Donated by"` credit on each copy.
 - [ ] **F17 (Must):** Public donor web page (**Next.js on Vercel**, separate, no login) reading live wish list data with an `"Adopt a book"` pledge form linking to Tend and Mend's existing payment link, plus admin confirmation flow.
-- [ ] **WhatsApp Business API reminders (`F8` expansion):** Add WhatsApp Business API channel alongside MSG91 SMS fallback.
+- [ ] **WhatsApp Business API reminders (`F8` expansion):** Add **Meta Cloud API (direct, ₹0 platform fee)** alongside MSG91 SMS fallback.
 
 ---
 
 ## Phase 3: Impact & Reporting (Target: Sep–Oct 2027)
 - [ ] **F18 (Must):** Dashboard showing books issued, active readers, top books, and girls/boys split, filterable by school and month.
-- [ ] **F19 (Must):** Automated monthly PDF report per school, emailed automatically.
+- [ ] **F19 (Must):** Automated monthly PDF report per school, emailed automatically via **Resend Free tier (3,000 emails/mo = ₹0)**.
 - [ ] **F20 (Should):** Public impact page with a shareable link.
 
 ---

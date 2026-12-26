@@ -13,7 +13,7 @@
 ---
 
 ## 1. Conventions
-- **Primary Keys:** UUIDv4 generated **client-side** (allows offline Isar creates to sync with zero ID remapping).
+- **Primary Keys:** UUIDv4 generated **client-side** (allows offline `isar_community` creates to sync with zero ID remapping).
 - **Timestamps:** ISO-8601 UTC (`2027-02-15T04:30:00.000Z`). Business date calculations (overdue days, 8:00 AM reminders, `sent_date`, holidays) always use **`Asia/Kolkata` (IST)**.
 - **Soft Deletes (`N9`):** Never hard-delete core rows. Set `is_deleted = true`, `deleted_at = now()`. Sync pulls **include** soft-deleted rows so devices remove/tombstone them locally.
 - **Delta Sync Cursor:** Every synced table carries a server-assigned monotonic `sync_version` (`BIGINT`, set by Postgres trigger on every `INSERT`/`UPDATE`). Clients pull changes where `sync_version > last_sync_version`.
@@ -179,6 +179,8 @@ Creates/updates user role, school assignments, and class assignments, then refre
 - `GET` Supabase REST `public_wish_list` view — returns only `id`, `school_name`, `title`, `author`, `language`, `reading_level`, `priority`, `status`, `qty_needed`. **Zero student PII.**
 - `GET` Supabase REST `public_impact_summary` view — returns aggregate monthly counts (`school_name`, `month`, `books_issued`, `active_readers`, `girls_count`, `boys_count`, `top_books`). **Zero student PII.**
 - `POST /functions/v1/submit-donor-pledge` — inserts into `donor_pledges` (`status = 'pending'`) with rate limiting and creates `admin_notifications` (`donor_pledge`).
+- **Admin pledge confirmation / receipt (`F17`):** When an admin marks a pledged book as `received`, update `wish_list_items.status = 'received'` and ensure any linked `donor_pledges` rows are marked `confirmed`.
+- **30-day Lost prompt (`F9`):** Admins can either **confirm Lost** (marks `loans.status = 'lost'`, `book_copies.status = 'lost'`, creates `wish_list_items` entry) or **reject / dismiss** (marks `admin_notifications.is_read = true` / `resolved_at`, keeping the loan `active` on the overdue list).
 
 ### 6.7 Standard Error Codes
 | Code | HTTP / Result | Meaning |
@@ -197,7 +199,7 @@ Creates/updates user role, school assignments, and class assignments, then refre
 
 ## 7. Shared-Phone Local Security Rules (`N6, N7`)
 1. **PIN Storage:** 4-digit PIN is hashed with a per-user random 16-byte salt (SHA-256 or PBKDF2/Argon2) and stored in `flutter_secure_storage` keyed by `app_user_id`. Never store plaintext PINs.
-2. **Local Field Encryption:** In Isar v3, `students.parent_phone_enc` is encrypted using a per-class AES-256 key stored inside `flutter_secure_storage` (or cleared/unreadable unless the active PIN-unlocked user holds that `class_id` or admin role).
+2. **Local Field Encryption:** In `isar_community`, `students.parent_phone_enc` is encrypted using a per-class AES-256 key stored inside `flutter_secure_storage` (or cleared/unreadable unless the active PIN-unlocked user holds that `class_id` or admin role).
 3. **Cache Policy on User Switch:** UI queries always filter by the active unlocked user's `app_role`, `school_ids`, and `assigned_class_ids`. When switching out of a class teacher session, clear decrypted in-memory state immediately.
 4. **Lockout:** After 5 wrong PIN attempts, require online Phone OTP re-login for that user.
 
