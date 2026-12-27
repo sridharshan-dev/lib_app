@@ -9,6 +9,7 @@ Offline-first Android library app (Tamil and English) for rural schools. Flutter
 - Task sheets: [p1.md](p1.md) (mobile), [p2.md](p2.md) (backend, web). Acceptance tests: [final_mvp_verification_lookout_list.md](final_mvp_verification_lookout_list.md).
 
 ## Rules
+- Strictly stick to the functionality mentioned in the project documents, whichever phase it belongs to. Before suggesting or building a feature, find it in the docs; if it is not there, it is not needed now.
 - At the end of every meaningful task, update `README.md`: add a dated progress row prefixed `[P1]`, `[P2]` or `[Shared]` with key files changed, and refresh "Next Progression".
 - Do not change enums, table schemas, JWT claims or sync payloads without updating `docs/api_contract.md` and bumping its version.
 - Before starting a task, run `git fetch` and check `git log HEAD..origin/main`. If the other developer has pushed, pull (`git pull --rebase`) and tell the user what changed. On a conflict, abort the rebase and report it; never force-push.
