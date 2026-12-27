@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:isar_community/isar.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/constants/enums.dart';
 import 'collections.dart';
 
 /// Computes IST due date string (`YYYY-MM-DD`) from UTC issue time + school's
@@ -31,6 +32,7 @@ class UndoTicket {
     this.previousLoanDueDate,
     this.wishListRemoteId,
     this.wishListMutationKey,
+    this.reviewMutationKey,
   });
 
   final String idempotencyKey;
@@ -44,6 +46,7 @@ class UndoTicket {
   final String? previousLoanDueDate;
   final String? wishListRemoteId;
   final String? wishListMutationKey;
+  final String? reviewMutationKey;
 
   bool canUndo({DateTime? nowUtc}) =>
       (nowUtc ?? DateTime.now()).toUtc().isBefore(syncAfterUtc);
@@ -285,6 +288,8 @@ class LendingRepository {
     required String conditionOnReturn,
     String? returnedToUserId,
     String? notes,
+    EmojiRating? rating,
+    String? teacherComment,
     DateTime? nowUtc,
   }) async {
     final now = (nowUtc ?? DateTime.now()).toUtc();
@@ -329,9 +334,43 @@ class LendingRepository {
         ..reason = 'Returned damaged (${copy.copyCode})';
     }
 
+    // The server requires a rating, so a comment alone is not a review (F14).
+    LoanReviewEntity? review;
+    PendingMutationEntity? reviewMutation;
+    if (rating != null) {
+      final comment = teacherComment?.trim() ?? '';
+      review = LoanReviewEntity()
+        ..remoteId = _uuid.v4()
+        ..schoolId = loan.schoolId
+        ..loanId = loan.remoteId
+        ..studentId = loan.studentId
+        ..bookId = copy.bookId
+        ..rating = rating.wireValue
+        ..teacherComment = comment.isEmpty ? null : comment;
+      reviewMutation = _simpleMutation(
+        schoolId: loan.schoolId,
+        entity: 'loan_review',
+        now: now,
+        payload: {
+          'id': review.remoteId,
+          'school_id': review.schoolId,
+          'loan_id': review.loanId,
+          'student_id': review.studentId,
+          'book_id': review.bookId,
+          'rating': review.rating,
+          'teacher_comment': review.teacherComment,
+          'is_deleted': false,
+        },
+      );
+    }
+
     await _isar.writeTxn(() async {
       await _isar.loanEntitys.put(loan);
       await _isar.bookCopyEntitys.put(copy);
+      if ((review, reviewMutation) case (final r?, final m?)) {
+        await _isar.loanReviewEntitys.put(r);
+        await _isar.pendingMutationEntitys.put(m);
+      }
       await _isar.pendingMutationEntitys.put(
         PendingMutationEntity()
           ..idempotencyKey = idempotencyKey
@@ -392,6 +431,7 @@ class LendingRepository {
       label: copy.copyCode,
       wishListRemoteId: wishId,
       wishListMutationKey: wishKey,
+      reviewMutationKey: reviewMutation?.idempotencyKey,
     );
   }
 
@@ -435,6 +475,17 @@ class LendingRepository {
         } else {
           await _isar.loanEntitys.delete(loan.isarId);
         }
+      }
+
+      if (ticket.reviewMutationKey != null) {
+        await _isar.pendingMutationEntitys
+            .filter()
+            .idempotencyKeyEqualTo(ticket.reviewMutationKey!)
+            .deleteAll();
+        await _isar.loanReviewEntitys
+            .filter()
+            .loanIdEqualTo(ticket.loanRemoteId)
+            .deleteAll();
       }
 
       if (ticket.wishListMutationKey != null) {

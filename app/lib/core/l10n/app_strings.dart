@@ -214,6 +214,18 @@ class AppStrings {
   String get skipStudent => isTamil ? 'தவிர்' : 'Skip';
   String get finishSession => isTamil ? 'முடி' : 'Finish';
   String get returnNotesHint => isTamil ? 'குறிப்புகள் (விருப்பம்)' : 'Notes (optional)';
+  // 3-face review on return (F14)
+  String get reviewTitle => isTamil
+      ? 'புத்தகம் எப்படி இருந்தது? (விருப்பம்)'
+      : 'How was the book? (optional)';
+  String get teacherCommentHint =>
+      isTamil ? 'ஆசிரியர் கருத்து (விருப்பம்)' : 'Teacher comment (optional)';
+  String ratingLabel(EmojiRating rating) => switch (rating) {
+        EmojiRating.loved => isTamil ? 'மிகவும் பிடித்தது' : 'Loved it',
+        EmojiRating.okay => isTamil ? 'பரவாயில்லை' : 'Okay',
+        EmojiRating.notForMe => isTamil ? 'பிடிக்கவில்லை' : 'Not for me',
+      };
+
   String get actionUndone => isTamil ? 'செயல் திரும்பப் பெறப்பட்டது' : 'Action undone';
   String get undoExpired => isTamil
       ? '5 வினாடிகள் முடிந்துவிட்டன; ஒத்திசைவுக்கு அனுப்பப்பட்டது'
