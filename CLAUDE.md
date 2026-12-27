@@ -28,6 +28,7 @@ Pinned toolchain: Flutter 3.50.4, Dart 3.14.4, AGP 9.3.1, Kotlin 2.4.20, NDK 28.
 ## Code layout (`app/lib/`)
 - `core/`: enums, QR format, localization, PDF labels, PIN and field encryption, theme
 - `data/local/`: Isar collections and repositories. `collections.g.dart` is generated; never edit it by hand.
+- `data/remote/`: online ISBN lookup
 - `data/sync/`: mock sync service; the real endpoints are pending from P2
 - `presentation/`: Riverpod providers and screens
 

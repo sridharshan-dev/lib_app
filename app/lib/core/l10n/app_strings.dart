@@ -112,9 +112,30 @@ class AppStrings {
       ? 'இந்தப் புத்தகம் பதிவு செய்யப்படவில்லை. நிர்வாகியிடம் தெரிவிக்கவும்.'
       : 'This book is not registered. Please ask the school admin to add it.';
   String get addThisBook => isTamil ? 'இந்தப் புத்தகத்தை சேர்' : 'Add this book';
-  String get isbnDetected => isTamil
-      ? 'ISBN பார்கோடு கண்டறியப்பட்டது (ஆன்லைன் தேடல் விரைவில்)'
-      : 'ISBN barcode detected (online pre-fill coming soon)';
+  // ISBN lookup (F13)
+  String get scanIsbn => isTamil ? 'ISBN ஸ்கேன் செய்' : 'Scan ISBN';
+  String get scanIsbnPrompt => isTamil
+      ? 'புத்தகத்தின் பின் அட்டையில் உள்ள பார்கோடைக் காட்டவும்'
+      : 'Point camera at the barcode on the back cover';
+  String get fetchBookDetails =>
+      isTamil ? 'விவரங்களைப் பெறு' : 'Get book details';
+  String get isbnLookingUp =>
+      isTamil ? 'விவரங்களைத் தேடுகிறது...' : 'Looking up book details...';
+  String get isbnFound => isTamil
+      ? 'விவரங்கள் நிரப்பப்பட்டன. சேமிக்கும் முன் சரிபார்க்கவும்.'
+      : 'Details filled in. Please check them before saving.';
+  String get isbnNotFound => isTamil
+      ? 'இந்த ISBN-க்கு விவரங்கள் கிடைக்கவில்லை. கைமுறையாக நிரப்பவும்.'
+      : 'No details found for this ISBN. Please fill them in yourself.';
+  String get isbnUnavailable => isTamil
+      ? 'ஆன்லைனில் தேட முடியவில்லை. கைமுறையாக நிரப்பவும் அல்லது மீண்டும் முயலவும்.'
+      : 'Could not look this up online. Fill in the details yourself or try again.';
+  String get isbnInvalid => isTamil
+      ? 'ISBN சரியாக இல்லை. எண்களைச் சரிபார்க்கவும்.'
+      : 'This ISBN is not valid. Please check the numbers.';
+  String isbnAlreadyInCatalogue(String title) => isTamil
+      ? 'இந்தப் புத்தகம் ஏற்கனவே உள்ளது: $title'
+      : 'This book is already in the catalogue: $title';
   String get pauseCamera => isTamil ? 'கேமரா நிறுத்து' : 'Pause Camera';
   String get resumeCamera => isTamil ? 'கேமரா இயக்கு' : 'Resume Camera';
   String get toggleTorch => isTamil ? 'ஒளி' : 'Torch';

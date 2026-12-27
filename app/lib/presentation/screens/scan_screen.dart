@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../core/constants/enums.dart';
+import '../../core/constants/isbn.dart';
 import '../../core/constants/qr_format.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../data/local/catalog_repository.dart';
@@ -31,6 +32,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   bool _handlingScan = false;
   bool _paused = false;
 
+  /// True while the book form is open. The form has its own ISBN scanner and
+  /// only one scanner can hold the camera, so this one leaves the tree.
+  bool _formOpen = false;
+
   @override
   void didUpdateWidget(covariant ScanScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -56,7 +61,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
   Future<void> _onBarcodeDetected(BarcodeCapture capture) async {
     if (_handlingScan) return;
-    final raw = capture.barcodes.firstOrNull?.rawValue;
+    // A back cover can show our QR sticker and the ISBN together: the sticker wins.
+    final values = capture.barcodes.map((b) => b.rawValue).nonNulls;
+    final raw = values.where((v) => QrFormat.parseAppQr(v) != null).firstOrNull ??
+        values.firstOrNull;
     if (raw == null || raw.trim().isEmpty) return;
 
     setState(() => _handlingScan = true);
@@ -67,17 +75,45 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     }
   }
 
+  Future<void> _openBookForm({String? copyCode, String? isbn}) async {
+    setState(() => _formOpen = true);
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            BookFormScreen(initialCopyCode: copyCode, initialIsbn: isbn),
+      ),
+    );
+    if (mounted) setState(() => _formOpen = false);
+  }
+
+  /// Opens the book if this ISBN is catalogued (works offline); otherwise
+  /// admins get a pre-filled Add Book form and teachers are told to ask one.
+  Future<void> _handleIsbn(String isbn) async {
+    final existing = await ref.read(catalogRepositoryProvider)?.findBookByIsbn(
+          schoolId: ref.read(activeSchoolIdProvider),
+          isbn: isbn,
+        );
+    if (!mounted) return;
+    if (existing != null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => BookDetailScreen(book: existing),
+        ),
+      );
+    } else if (ref.read(activeUserRoleProvider) == AppRole.teacher) {
+      await _showUncataloguedDialog(isbn);
+    } else {
+      await _openBookForm(isbn: isbn);
+    }
+  }
+
   Future<void> _processScannedCode(String raw) async {
-    final strings = AppStrings.of(ref.read(appLanguageProvider));
     final parsedCopyCode = QrFormat.parseAppQr(raw);
 
     if (parsedCopyCode == null) {
-      if (QrFormat.isIsbnBarcode(raw)) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(strings.isbnDetected)),
-          );
-        }
+      final isbn = Isbn.normalize(raw);
+      if (isbn != null) {
+        await _handleIsbn(isbn);
         return;
       }
       // Treat unknown QR as uncatalogued copy lookup attempt.
@@ -117,12 +153,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
             FilledButton.icon(
               onPressed: () {
                 Navigator.pop(ctx);
-                Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => BookFormScreen(
-                      initialCopyCode: QrFormat.parseAppQr('TM1:$scannedCode'),
-                    ),
-                  ),
+                _openBookForm(
+                  copyCode: QrFormat.parseAppQr('TM1:$scannedCode'),
                 );
               },
               icon: const Icon(Icons.add_rounded),
@@ -341,7 +373,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           Expanded(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(18),
-              child: widget.isActive && hasIsar && !_paused
+              child: widget.isActive && hasIsar && !_paused && !_formOpen
                   ? Stack(
                       fit: StackFit.expand,
                       children: [

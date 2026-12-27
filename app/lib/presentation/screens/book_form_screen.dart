@@ -1,22 +1,30 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/constants/isbn.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../data/local/collections.dart';
+import '../../data/remote/isbn_lookup_service.dart';
 import '../providers/app_providers.dart';
 import '../providers/database_providers.dart';
+import 'isbn_scanner_screen.dart';
 
 /// Add / Edit book form (`F1`). Supports pre-filling a scanned uncatalogued
-/// copy code when triggered by an Admin from the QR Scanner (`F3`).
+/// copy code when triggered by an Admin from the QR Scanner (`F3`), and
+/// pre-filling details online from an ISBN (`F13`).
 class BookFormScreen extends ConsumerStatefulWidget {
   const BookFormScreen({
     super.key,
     this.existingBook,
     this.initialCopyCode,
+    this.initialIsbn,
   });
 
   final BookEntity? existingBook;
   final String? initialCopyCode;
+
+  /// Scanned ISBN; its details are looked up as soon as the form opens.
+  final String? initialIsbn;
 
   @override
   ConsumerState<BookFormScreen> createState() => _BookFormScreenState();
@@ -32,7 +40,13 @@ class _BookFormScreenState extends ConsumerState<BookFormScreen> {
   late final TextEditingController _shelfCtrl;
   late final TextEditingController _copiesCtrl;
   String _language = 'ta';
+  bool _languageChosen = false;
   bool _saving = false;
+  bool _lookingUp = false;
+  String? _isbnMessage;
+
+  /// Text put in by the last lookup, so a new ISBN can replace it.
+  final _autoFilled = <TextEditingController, String>{};
 
   bool get _isEdit => widget.existingBook != null;
 
@@ -44,10 +58,14 @@ class _BookFormScreenState extends ConsumerState<BookFormScreen> {
     _authorCtrl = TextEditingController(text: b?.author ?? '');
     _levelCtrl = TextEditingController(text: b?.readingLevel ?? '');
     _categoryCtrl = TextEditingController(text: b?.category ?? '');
-    _isbnCtrl = TextEditingController(text: b?.isbn ?? '');
+    _isbnCtrl = TextEditingController(text: b?.isbn ?? widget.initialIsbn ?? '');
     _shelfCtrl = TextEditingController();
     _copiesCtrl = TextEditingController(text: '1');
     _language = b?.language ?? 'ta';
+    _languageChosen = _isEdit;
+    if (widget.initialIsbn != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _lookupIsbn());
+    }
   }
 
   @override
@@ -62,11 +80,89 @@ class _BookFormScreenState extends ConsumerState<BookFormScreen> {
     super.dispose();
   }
 
+  Future<void> _scanIsbn() async {
+    final isbn = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const IsbnScannerScreen()),
+    );
+    if (isbn == null || !mounted) return;
+    _isbnCtrl.text = isbn;
+    await _lookupIsbn();
+  }
+
+  /// Fills only fields that are empty or still hold the previous lookup's text,
+  /// so typed text is never lost.
+  Future<void> _lookupIsbn() async {
+    if (_lookingUp || !mounted) return;
+    final strings = AppStrings.of(ref.read(appLanguageProvider));
+    final isbn = Isbn.normalize(_isbnCtrl.text);
+    if (isbn == null) {
+      setState(() => _isbnMessage = strings.isbnInvalid);
+      return;
+    }
+
+    _clearAutoFilled();
+    setState(() {
+      _lookingUp = true;
+      _isbnMessage = strings.isbnLookingUp;
+    });
+    String? message;
+    try {
+      final existing =
+          await ref.read(catalogRepositoryProvider)?.findBookByIsbn(
+                schoolId: ref.read(activeSchoolIdProvider),
+                isbn: isbn,
+              );
+      if (!mounted) return;
+      if (existing != null &&
+          existing.remoteId != widget.existingBook?.remoteId) {
+        message = strings.isbnAlreadyInCatalogue(existing.title);
+        return;
+      }
+
+      final result = await ref.read(isbnLookupServiceProvider).lookup(isbn);
+      // Drop the reply if the ISBN was edited while waiting for it.
+      if (!mounted || Isbn.normalize(_isbnCtrl.text) != isbn) return;
+      message = switch (result.status) {
+        IsbnLookupStatus.found => strings.isbnFound,
+        IsbnLookupStatus.notFound => strings.isbnNotFound,
+        IsbnLookupStatus.unavailable => strings.isbnUnavailable,
+      };
+      final details = result.details;
+      if (details != null) {
+        _fillIfEmpty(_titleCtrl, details.title);
+        _fillIfEmpty(_authorCtrl, details.author);
+        _fillIfEmpty(_categoryCtrl, details.category);
+        if (!_languageChosen) _language = details.language ?? _language;
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _lookingUp = false;
+          _isbnMessage = message;
+        });
+      }
+    }
+  }
+
+  void _fillIfEmpty(TextEditingController ctrl, String? value) {
+    if (value == null || ctrl.text.trim().isNotEmpty) return;
+    ctrl.text = value;
+    _autoFilled[ctrl] = value;
+  }
+
+  void _clearAutoFilled() {
+    for (final MapEntry(key: ctrl, value: text) in _autoFilled.entries) {
+      if (ctrl.text == text) ctrl.clear();
+    }
+    _autoFilled.clear();
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     final repo = ref.read(catalogRepositoryProvider);
     if (repo == null) return;
 
+    final isbn = Isbn.normalize(_isbnCtrl.text) ?? _isbnCtrl.text.trim();
     setState(() => _saving = true);
     try {
       if (_isEdit) {
@@ -82,8 +178,7 @@ class _BookFormScreenState extends ConsumerState<BookFormScreen> {
           ..category = _categoryCtrl.text.trim().isEmpty
               ? null
               : _categoryCtrl.text.trim()
-          ..isbn =
-              _isbnCtrl.text.trim().isEmpty ? null : _isbnCtrl.text.trim();
+          ..isbn = isbn.isEmpty ? null : isbn;
         await repo.updateBook(b);
       } else {
         final copies = int.tryParse(_copiesCtrl.text.trim()) ?? 1;
@@ -94,7 +189,7 @@ class _BookFormScreenState extends ConsumerState<BookFormScreen> {
           language: _language,
           readingLevel: _levelCtrl.text,
           category: _categoryCtrl.text,
-          isbn: _isbnCtrl.text,
+          isbn: isbn,
           shelf: _shelfCtrl.text,
           initialCopies: copies,
           initialCopyCode: widget.initialCopyCode,
@@ -148,6 +243,34 @@ class _BookFormScreenState extends ConsumerState<BookFormScreen> {
               const SizedBox(height: 12),
             ],
             TextFormField(
+              controller: _isbnCtrl,
+              // ISBN-10 can end in X, which a number pad cannot type.
+              keyboardType: TextInputType.visiblePassword,
+              decoration: InputDecoration(
+                labelText: strings.isbnLabel,
+                helperText: _isbnMessage,
+                helperMaxLines: 3,
+                border: const OutlineInputBorder(),
+                suffixIcon: IconButton(
+                  onPressed: _lookingUp ? null : _scanIsbn,
+                  tooltip: strings.scanIsbn,
+                  icon: const Icon(Icons.barcode_reader),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _lookingUp ? null : _lookupIsbn,
+              icon: _lookingUp
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.travel_explore_rounded),
+              label: Text(strings.fetchBookDetails),
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
               controller: _titleCtrl,
               decoration: InputDecoration(
                 labelText: strings.bookTitle,
@@ -166,6 +289,8 @@ class _BookFormScreenState extends ConsumerState<BookFormScreen> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
+              // Rebuilds with the looked-up language; initialValue is read once.
+              key: ValueKey(_language),
               initialValue: _language,
               decoration: InputDecoration(
                 labelText: strings.languageLabel,
@@ -175,7 +300,10 @@ class _BookFormScreenState extends ConsumerState<BookFormScreen> {
                 DropdownMenuItem(value: 'ta', child: Text('தமிழ் (Tamil)')),
                 DropdownMenuItem(value: 'en', child: Text('English')),
               ],
-              onChanged: (v) => setState(() => _language = v ?? 'ta'),
+              onChanged: (v) => setState(() {
+                _language = v ?? 'ta';
+                _languageChosen = true;
+              }),
             ),
             const SizedBox(height: 12),
             Row(
@@ -200,15 +328,6 @@ class _BookFormScreenState extends ConsumerState<BookFormScreen> {
                   ),
                 ),
               ],
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _isbnCtrl,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: strings.isbnLabel,
-                border: const OutlineInputBorder(),
-              ),
             ),
             if (!_isEdit) ...[
               const SizedBox(height: 12),

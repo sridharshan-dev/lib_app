@@ -11,6 +11,7 @@ import '../../data/local/sample_seed.dart';
 import '../../data/local/settings_repository.dart';
 import '../../data/local/student_repository.dart';
 import '../../data/local/wishlist_repository.dart';
+import '../../data/remote/isbn_lookup_service.dart';
 import '../../data/sync/mock_sync_service.dart';
 import 'app_providers.dart';
 
@@ -31,6 +32,13 @@ final localSyncRepositoryProvider = Provider<LocalSyncRepository?>((ref) {
 final catalogRepositoryProvider = Provider<CatalogRepository?>((ref) {
   final isar = ref.watch(isarProvider);
   return isar == null ? null : CatalogRepository(isar);
+});
+
+/// Online ISBN lookup used to pre-fill the Add Book form (`F13`).
+final isbnLookupServiceProvider = Provider<IsbnLookupService>((ref) {
+  final service = IsbnLookupService();
+  ref.onDispose(service.close);
+  return service;
 });
 
 final studentRepositoryProvider = Provider<StudentRepository?>((ref) {

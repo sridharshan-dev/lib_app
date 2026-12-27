@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:isar_community/isar.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/constants/isbn.dart';
 import '../../core/constants/qr_format.dart';
 import 'collections.dart';
 
@@ -255,6 +256,24 @@ class CatalogRepository {
         .remoteIdEqualTo(copy.bookId)
         .findFirst();
     return CopyLookupResult(copy: copy, book: book);
+  }
+
+  /// Finds a catalogued book by ISBN, treating ISBN-10 and ISBN-13 as equal (`F13`).
+  Future<BookEntity?> findBookByIsbn({
+    required String schoolId,
+    required String isbn,
+  }) async {
+    final target = Isbn.normalize(isbn);
+    if (target == null) return null;
+    final books = await _isar.bookEntitys
+        .filter()
+        .schoolIdEqualTo(schoolId)
+        .isbnIsNotNull()
+        .isDeletedEqualTo(false)
+        .findAll();
+    return books
+        .where((b) => Isbn.normalize(b.isbn!) == target)
+        .firstOrNull;
   }
 
   /// Manual fallback search matching copy code, title, or author (`F3`).

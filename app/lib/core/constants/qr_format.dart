@@ -5,13 +5,14 @@
 ///   - QR payload: `TM1:<copy_code>` (e.g. `TM1:TM-TM01-000142`)
 library;
 
+import 'isbn.dart';
+
 class QrFormat {
   static const String prefix = 'TM1:';
   static final RegExp _copyCodePattern = RegExp(
     r'^TM-[A-Z0-9]{2,6}-\d{6}$',
     caseSensitive: false,
   );
-  static final RegExp _isbnPattern = RegExp(r'^\d{10}(\d{3})?$');
 
   /// Builds a human-readable copy ID like `TM-TM01-000142`.
   static String buildCopyCode(String schoolCode, int sequenceNumber) {
@@ -42,9 +43,6 @@ class QrFormat {
     return trimmed;
   }
 
-  /// Returns true if the scanned barcode looks like an ISBN-10 or ISBN-13 (F13).
-  static bool isIsbnBarcode(String raw) {
-    final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
-    return _isbnPattern.hasMatch(digits);
-  }
+  /// Returns true if the scanned barcode is a valid ISBN-10 or ISBN-13 (F13).
+  static bool isIsbnBarcode(String raw) => Isbn.normalize(raw) != null;
 }
