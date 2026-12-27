@@ -13,22 +13,7 @@ import 'package:lib_app/presentation/providers/database_providers.dart';
 import 'package:lib_app/presentation/screens/return_book_screen.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The desktop Isar library that ships with the Flutter plugin.
-String _isarLibrary() {
-  final config = jsonDecode(
-    File('.dart_tool/package_config.json').readAsStringSync(),
-  ) as Map<String, dynamic>;
-  final root = (config['packages'] as List)
-      .cast<Map<String, dynamic>>()
-      .firstWhere((p) => p['name'] == 'isar_community_flutter_libs')['rootUri']
-      as String;
-  final file = Platform.isWindows
-      ? 'windows/libisar.dll'
-      : Platform.isMacOS
-          ? 'macos/isar.xcframework/macos-arm64_x86_64/libisar.dylib'
-          : 'linux/libisar.so';
-  return Uri.parse('$root/$file').toFilePath();
-}
+import 'isar_library.dart';
 
 ActiveLoanDetail _loan() => ActiveLoanDetail(
       loan: LoanEntity()
@@ -60,7 +45,7 @@ void main() {
     final now = DateTime.utc(2027, 1, 10, 6);
 
     setUpAll(() => Isar.initializeIsarCore(
-          libraries: {Abi.current(): _isarLibrary()},
+          libraries: {Abi.current(): isarLibrary()},
         ));
     setUp(() async {
       dir = Directory.systemTemp.createTempSync('lib_app_review');

@@ -41,13 +41,18 @@ class CachedUserProfile {
                 .toList(),
       );
 
-  /// Deterministic local test profiles matching `supabase/seed.sql` UUIDs.
+  /// Deterministic local test profiles matching `supabase/seed.sql` UUIDs. Only
+  /// here, the Super Admin also has a second sample school, so that the school
+  /// picker can be tried on a phone.
   static List<CachedUserProfile> seedProfiles() => const [
         CachedUserProfile(
           userId: '11111111-1111-4111-8111-111111111111',
           fullName: 'Super Admin (Test)',
           role: AppRole.superAdmin,
-          schoolIds: ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'],
+          schoolIds: [
+            'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+            'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+          ],
           assignedClassIds: [],
         ),
         CachedUserProfile(

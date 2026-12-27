@@ -34,7 +34,9 @@ class _BooksScreenState extends ConsumerState<BooksScreen> {
     final booksAsync = ref.read(booksListProvider);
     if (repo == null) return;
 
-    final copies = await repo.getAllActiveCopies();
+    final copies = await repo.getAllActiveCopies(
+      ref.read(activeSchoolIdProvider),
+    );
     final titleById = {
       for (final item in (booksAsync.value ?? const []))
         item.book.remoteId: item.book.title,

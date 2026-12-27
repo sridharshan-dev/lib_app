@@ -4,6 +4,9 @@
 class SampleSeedData {
   static const String pilotSchoolId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
+  /// Not in `supabase/seed.sql`; lets the school picker be tried on a phone.
+  static const String secondSchoolId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
   static Map<String, dynamic> buildPullPayload({DateTime? nowUtc}) {
     final now = (nowUtc ?? DateTime.now()).toUtc();
     String fmtDate(DateTime d) =>
@@ -22,6 +25,14 @@ class SampleSeedData {
             'district': 'Madurai',
             'is_deleted': false,
             'sync_version': 1,
+          },
+          {
+            'id': secondSchoolId,
+            'code': 'TM02',
+            'name': 'Second Sample School',
+            'district': 'Theni',
+            'is_deleted': false,
+            'sync_version': 17,
           },
         ],
         'school_settings': [
@@ -62,6 +73,14 @@ class SampleSeedData {
             'section': 'A',
             'is_deleted': false,
             'sync_version': 5,
+          },
+          {
+            'id': 'c0000013-0000-4000-8000-000000000003',
+            'school_id': secondSchoolId,
+            'name': '3',
+            'section': 'A',
+            'is_deleted': false,
+            'sync_version': 18,
           },
         ],
         'students': [
@@ -113,6 +132,18 @@ class SampleSeedData {
             'is_deleted': false,
             'sync_version': 9,
           },
+          {
+            'id': '50000002-0000-4000-8000-000000000001',
+            'school_id': secondSchoolId,
+            'class_id': 'c0000013-0000-4000-8000-000000000003',
+            'first_name': 'Meena',
+            'roll_number': '1',
+            'gender': 'girl',
+            'parent_phone': null,
+            'is_active': true,
+            'is_deleted': false,
+            'sync_version': 19,
+          },
         ],
         'books': [
           {
@@ -140,6 +171,19 @@ class SampleSeedData {
             'cover_photo_url': null,
             'is_deleted': false,
             'sync_version': 11,
+          },
+          {
+            'id': 'b0000002-0000-4000-8000-000000000001',
+            'school_id': secondSchoolId,
+            'title': 'The Little Lamp',
+            'author': 'Test Author',
+            'language': 'en',
+            'reading_level': 'beginner',
+            'category': 'story',
+            'isbn': null,
+            'cover_photo_url': null,
+            'is_deleted': false,
+            'sync_version': 20,
           },
         ],
         'book_copies': [
@@ -178,6 +222,18 @@ class SampleSeedData {
             'donated_by': null,
             'is_deleted': false,
             'sync_version': 14,
+          },
+          {
+            'id': 'd0000011-0000-4000-8000-000000000001',
+            'school_id': secondSchoolId,
+            'book_id': 'b0000002-0000-4000-8000-000000000001',
+            'copy_code': 'TM-TM02-000001',
+            'shelf': 'A1',
+            'condition': 'good',
+            'status': 'on_shelf',
+            'donated_by': null,
+            'is_deleted': false,
+            'sync_version': 21,
           },
         ],
         'loans': [

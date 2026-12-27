@@ -75,7 +75,10 @@ class _ClassLendingScreenState extends ConsumerState<ClassLendingScreen> {
     if (raw.isEmpty) return;
 
     final code = QrFormat.parseAppQr(raw) ?? QrFormat.normalizeSearchInput(raw);
-    final lookup = await catalog.findCopyByCode(code);
+    final lookup = await catalog.findCopyByCode(
+      code,
+      schoolId: ref.read(activeSchoolIdProvider),
+    );
     if (!mounted) return;
     if (lookup == null) {
       setState(() {

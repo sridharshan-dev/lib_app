@@ -88,19 +88,43 @@ class LocalLibraryQueries {
   LocalLibraryQueries(this._isar);
   final Isar _isar;
 
-  Future<HomeDashboardSnapshot> loadHomeSnapshot({DateTime? nowUtc}) async {
-    final copies = await _isar.bookCopyEntitys
+  Future<List<SchoolEntity>> loadSchools(List<String> ids) async {
+    // An empty `anyOf` would match every school.
+    if (ids.isEmpty) return const [];
+    return _isar.schoolEntitys
         .filter()
         .isDeletedEqualTo(false)
+        .anyOf(ids, (q, id) => q.remoteIdEqualTo(id))
         .findAll();
-    final books =
-        await _isar.bookEntitys.filter().isDeletedEqualTo(false).findAll();
-    final students =
-        await _isar.studentEntitys.filter().isDeletedEqualTo(false).findAll();
-    final classes =
-        await _isar.classEntitys.filter().isDeletedEqualTo(false).findAll();
+  }
+
+  Future<HomeDashboardSnapshot> loadHomeSnapshot({
+    required String schoolId,
+    DateTime? nowUtc,
+  }) async {
+    final copies = await _isar.bookCopyEntitys
+        .filter()
+        .schoolIdEqualTo(schoolId)
+        .isDeletedEqualTo(false)
+        .findAll();
+    final books = await _isar.bookEntitys
+        .filter()
+        .schoolIdEqualTo(schoolId)
+        .isDeletedEqualTo(false)
+        .findAll();
+    final students = await _isar.studentEntitys
+        .filter()
+        .schoolIdEqualTo(schoolId)
+        .isDeletedEqualTo(false)
+        .findAll();
+    final classes = await _isar.classEntitys
+        .filter()
+        .schoolIdEqualTo(schoolId)
+        .isDeletedEqualTo(false)
+        .findAll();
     final loans = await _isar.loanEntitys
         .filter()
+        .schoolIdEqualTo(schoolId)
         .isDeletedEqualTo(false)
         .statusEqualTo('active')
         .findAll();
@@ -146,11 +170,17 @@ class LocalLibraryQueries {
     );
   }
 
-  Future<List<BookWithCopyStats>> loadBooksWithStats() async {
-    final books =
-        await _isar.bookEntitys.filter().isDeletedEqualTo(false).findAll();
+  Future<List<BookWithCopyStats>> loadBooksWithStats({
+    required String schoolId,
+  }) async {
+    final books = await _isar.bookEntitys
+        .filter()
+        .schoolIdEqualTo(schoolId)
+        .isDeletedEqualTo(false)
+        .findAll();
     final copies = await _isar.bookCopyEntitys
         .filter()
+        .schoolIdEqualTo(schoolId)
         .isDeletedEqualTo(false)
         .findAll();
 
@@ -173,12 +203,19 @@ class LocalLibraryQueries {
   }
 
   Future<List<StudentWithClass>> loadStudentsWithClass({
+    required String schoolId,
     bool activeOnly = false,
   }) async {
-    final students =
-        await _isar.studentEntitys.filter().isDeletedEqualTo(false).findAll();
-    final classes =
-        await _isar.classEntitys.filter().isDeletedEqualTo(false).findAll();
+    final students = await _isar.studentEntitys
+        .filter()
+        .schoolIdEqualTo(schoolId)
+        .isDeletedEqualTo(false)
+        .findAll();
+    final classes = await _isar.classEntitys
+        .filter()
+        .schoolIdEqualTo(schoolId)
+        .isDeletedEqualTo(false)
+        .findAll();
     final classById = {for (final cl in classes) cl.remoteId: cl};
 
     final filtered =

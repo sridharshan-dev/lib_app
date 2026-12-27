@@ -97,7 +97,9 @@ void main() {
       final nowUtc = DateTime.utc(2027, 2, 15, 6, 0);
       final payload = SampleSeedData.buildPullPayload(nowUtc: nowUtc);
       final changes = payload['changes'] as Map<String, dynamic>;
-      final students = changes['students'] as List<dynamic>;
+      final students = (changes['students'] as List<dynamic>)
+          .where((s) => (s as Map)['school_id'] == SampleSeedData.pilotSchoolId)
+          .toList();
       final loans = changes['loans'] as List<dynamic>;
 
       expect(students.length, 4);

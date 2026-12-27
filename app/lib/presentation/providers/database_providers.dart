@@ -61,10 +61,13 @@ final wishListRepositoryProvider = Provider<WishListRepository?>((ref) {
   return isar == null ? null : WishListRepository(isar);
 });
 
-/// Currently selected school ID (defaults to pilot school until multi-school picker lands).
+/// School the active user is working in: their only one, or the one picked on
+/// the school picker.
 class ActiveSchoolIdNotifier extends Notifier<String> {
   @override
-  String build() => SampleSeedData.pilotSchoolId;
+  String build() =>
+      ref.watch(activeUserProfileProvider).schoolIds.firstOrNull ??
+      SampleSeedData.pilotSchoolId;
 
   void setSchoolId(String id) => state = id;
 }
@@ -73,6 +76,26 @@ final activeSchoolIdProvider =
     NotifierProvider<ActiveSchoolIdNotifier, String>(
   ActiveSchoolIdNotifier.new,
 );
+
+/// False while a user with 2+ schools still has to pick one.
+class SchoolPickedNotifier extends Notifier<bool> {
+  @override
+  bool build() => ref.watch(activeUserProfileProvider).schoolIds.length < 2;
+
+  void markPicked() => state = true;
+}
+
+final schoolPickedProvider =
+    NotifierProvider<SchoolPickedNotifier, bool>(SchoolPickedNotifier.new);
+
+/// The active user's schools that have been downloaded to this phone.
+final userSchoolsProvider = FutureProvider<List<SchoolEntity>>((ref) async {
+  ref.watch(dataRevisionProvider);
+  final queries = ref.watch(localQueriesProvider);
+  final ids = ref.watch(activeUserProfileProvider).schoolIds;
+  if (queries == null) return const [];
+  return queries.loadSchools(ids);
+});
 
 /// Bumped after any local DB write / sample load so all dependent UI refreshes.
 class DataRevisionNotifier extends Notifier<int> {
@@ -120,7 +143,9 @@ final homeSnapshotProvider = FutureProvider<HomeDashboardSnapshot>((ref) async {
   ref.watch(dataRevisionProvider);
   final queries = ref.watch(localQueriesProvider);
   if (queries == null) return const HomeDashboardSnapshot();
-  return queries.loadHomeSnapshot();
+  return queries.loadHomeSnapshot(
+    schoolId: ref.watch(activeSchoolIdProvider),
+  );
 });
 
 /// Live Books catalogue list with copy counts (`F1`).
@@ -128,7 +153,9 @@ final booksListProvider = FutureProvider<List<BookWithCopyStats>>((ref) async {
   ref.watch(dataRevisionProvider);
   final queries = ref.watch(localQueriesProvider);
   if (queries == null) return const [];
-  return queries.loadBooksWithStats();
+  return queries.loadBooksWithStats(
+    schoolId: ref.watch(activeSchoolIdProvider),
+  );
 });
 
 /// Live Students list with class info (no photos per `N7`).
@@ -137,7 +164,9 @@ final studentsListProvider =
   ref.watch(dataRevisionProvider);
   final queries = ref.watch(localQueriesProvider);
   if (queries == null) return const [];
-  return queries.loadStudentsWithClass();
+  return queries.loadStudentsWithClass(
+    schoolId: ref.watch(activeSchoolIdProvider),
+  );
 });
 
 /// Live Wish List items (`F9, F10`).

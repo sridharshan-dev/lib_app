@@ -131,7 +131,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
     final repo = ref.read(catalogRepositoryProvider);
     if (repo == null) return;
-    final result = await repo.findCopyByCode(parsedCopyCode);
+    final result = await repo.findCopyByCode(
+      parsedCopyCode,
+      schoolId: ref.read(activeSchoolIdProvider),
+    );
     if (!mounted) return;
 
     if (result == null) {
@@ -296,8 +299,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   Future<void> _openManualSearch() async {
     final strings = AppStrings.of(ref.read(appLanguageProvider));
     final repo = ref.read(catalogRepositoryProvider);
-    final initial =
-        repo == null ? const <CopyLookupResult>[] : await repo.searchCopies('');
+    final schoolId = ref.read(activeSchoolIdProvider);
+    final initial = repo == null
+        ? const <CopyLookupResult>[]
+        : await repo.searchCopies('', schoolId: schoolId);
     if (!mounted) return;
 
     await showModalBottomSheet<void>(
@@ -325,7 +330,10 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
                     ),
                     onChanged: (q) async {
                       if (repo == null) return;
-                      final next = await repo.searchCopies(q);
+                      final next = await repo.searchCopies(
+                        q,
+                        schoolId: schoolId,
+                      );
                       setSheetState(() => results = next);
                     },
                   ),

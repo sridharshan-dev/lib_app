@@ -273,6 +273,14 @@ class AppStrings {
       isTamil ? 'பயனர் மாற்றம் / PIN பூட்டு' : 'Switch User / Lock PIN';
   String get chooseUserTitle =>
       isTamil ? 'பயனரைத் தேர்ந்தெடுக்கவும்' : 'Choose User';
+  // School picker, only for users with 2+ schools
+  String get chooseSchool =>
+      isTamil ? 'பள்ளியைத் தேர்ந்தெடுக்கவும்' : 'Choose School';
+  String schoolNumber(int n) => isTamil ? 'பள்ளி $n' : 'School $n';
+  String get schoolNotDownloaded => isTamil
+      ? 'இந்த ஃபோனில் இன்னும் பதிவிறக்கப்படவில்லை'
+      : 'Not downloaded to this phone yet';
+
   String get enterPinTitle => isTamil ? '4-இலக்க PIN உள்ளிடவும்' : 'Enter 4-Digit PIN';
   String get setupPinTitle => isTamil ? 'புதிய 4-இலக்க PIN அமைக்கவும்' : 'Set Up 4-Digit PIN';
   String get confirmPinTitle =>

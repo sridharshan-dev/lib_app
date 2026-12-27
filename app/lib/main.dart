@@ -10,6 +10,7 @@ import 'presentation/providers/app_providers.dart';
 import 'presentation/providers/database_providers.dart';
 import 'presentation/screens/language_picker_screen.dart';
 import 'presentation/screens/pin_lock_screen.dart';
+import 'presentation/screens/school_picker_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -34,6 +35,7 @@ class LibraryApp extends ConsumerWidget {
     final language = ref.watch(appLanguageProvider);
     final pickerDone = ref.watch(languagePickerDoneProvider);
     final unlocked = ref.watch(sessionUnlockedProvider);
+    final schoolPicked = ref.watch(schoolPickedProvider);
     final strings = AppStrings.of(language);
 
     return MaterialApp(
@@ -45,9 +47,11 @@ class LibraryApp extends ConsumerWidget {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: !pickerDone
           ? const LanguagePickerScreen()
-          : unlocked
-              ? const AppShell()
-              : const PinLockScreen(),
+          : !unlocked
+              ? const PinLockScreen()
+              : schoolPicked
+                  ? const AppShell()
+                  : const SchoolPickerScreen(),
     );
   }
 }

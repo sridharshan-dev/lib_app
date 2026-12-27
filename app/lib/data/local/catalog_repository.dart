@@ -233,21 +233,26 @@ class CatalogRepository {
     return copies;
   }
 
-  Future<List<BookCopyEntity>> getAllActiveCopies() async {
+  Future<List<BookCopyEntity>> getAllActiveCopies(String schoolId) async {
     final copies = await _isar.bookCopyEntitys
         .filter()
+        .schoolIdEqualTo(schoolId)
         .isDeletedEqualTo(false)
         .findAll();
     copies.sort((a, b) => a.copyCode.compareTo(b.copyCode));
     return copies;
   }
 
-  Future<CopyLookupResult?> findCopyByCode(String rawInput) async {
+  Future<CopyLookupResult?> findCopyByCode(
+    String rawInput, {
+    required String schoolId,
+  }) async {
     final normalized = QrFormat.normalizeSearchInput(rawInput).toUpperCase();
     if (normalized.isEmpty) return null;
     final copy = await _isar.bookCopyEntitys
         .filter()
         .copyCodeEqualTo(normalized, caseSensitive: false)
+        .schoolIdEqualTo(schoolId)
         .isDeletedEqualTo(false)
         .findFirst();
     if (copy == null) return null;
@@ -277,12 +282,19 @@ class CatalogRepository {
   }
 
   /// Manual fallback search matching copy code, title, or author (`F3`).
-  Future<List<CopyLookupResult>> searchCopies(String rawQuery) async {
+  Future<List<CopyLookupResult>> searchCopies(
+    String rawQuery, {
+    required String schoolId,
+  }) async {
     final q = QrFormat.normalizeSearchInput(rawQuery).toLowerCase();
-    final books =
-        await _isar.bookEntitys.filter().isDeletedEqualTo(false).findAll();
+    final books = await _isar.bookEntitys
+        .filter()
+        .schoolIdEqualTo(schoolId)
+        .isDeletedEqualTo(false)
+        .findAll();
     final copies = await _isar.bookCopyEntitys
         .filter()
+        .schoolIdEqualTo(schoolId)
         .isDeletedEqualTo(false)
         .findAll();
     final bookById = {for (final b in books) b.remoteId: b};

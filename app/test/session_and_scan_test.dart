@@ -199,7 +199,10 @@ class _FakeIsar extends Fake implements Isar {}
 
 class _FakeCatalog extends Fake implements CatalogRepository {
   @override
-  Future<CopyLookupResult?> findCopyByCode(String rawInput) async =>
+  Future<CopyLookupResult?> findCopyByCode(
+    String rawInput, {
+    required String schoolId,
+  }) async =>
       CopyLookupResult(
         copy: BookCopyEntity()
           ..remoteId = rawInput
