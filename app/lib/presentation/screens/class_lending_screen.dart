@@ -1,15 +1,18 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../core/constants/qr_format.dart';
 import '../../core/l10n/app_strings.dart';
+import '../../core/scan_debouncer.dart';
 import '../../data/local/lending_repository.dart';
 import '../../data/local/local_queries.dart';
 import '../providers/app_providers.dart';
 import '../providers/database_providers.dart';
 
 /// Sequential Class Lending Mode (`F5`) optimized to finish a class of 30
-/// inside one library period (`N3`), with **Skip**, **Finish**, and 5s Undo.
+/// inside one library period (`N3`): scanning a book's QR sticker issues it to
+/// the current student and moves on. Copy IDs can also be typed.
 class ClassLendingScreen extends ConsumerStatefulWidget {
   const ClassLendingScreen({super.key});
 
@@ -24,25 +27,56 @@ class _ClassLendingScreenState extends ConsumerState<ClassLendingScreen> {
   final _copyCtrl = TextEditingController();
   String? _feedback;
   bool _isError = false;
+  bool _issuing = false;
+  final _debouncer = ScanDebouncer();
+  MobileScannerController? _scanner;
+
+  /// Kept in a field because the scanner holds on to its first callback.
+  List<StudentWithClass> _roster = const [];
 
   @override
   void dispose() {
+    _scanner?.dispose();
     _copyCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _issueForCurrent(List<StudentWithClass> roster) async {
-    if (_index >= roster.length) return;
+  void _onDetect(BarcodeCapture capture) {
+    final code = _debouncer.firstNew(
+      capture.barcodes
+          .map((b) => QrFormat.parseAppQr(b.rawValue ?? ''))
+          .nonNulls,
+      DateTime.now(),
+    );
+    if (code != null) _issueForCurrent(_roster, scanned: code);
+  }
+
+  Future<void> _issueForCurrent(
+    List<StudentWithClass> roster, {
+    String? scanned,
+  }) async {
+    if (_issuing) return;
+    _issuing = true;
+    try {
+      await _issue(roster, scanned ?? _copyCtrl.text.trim());
+    } finally {
+      _issuing = false;
+    }
+  }
+
+  Future<void> _issue(List<StudentWithClass> roster, String raw) async {
+    final index = _index;
+    if (index >= roster.length) return;
     final strings = AppStrings.of(ref.read(appLanguageProvider));
     final catalog = ref.read(catalogRepositoryProvider);
     final lending = ref.read(lendingRepositoryProvider);
     if (catalog == null || lending == null) return;
 
-    final raw = _copyCtrl.text.trim();
     if (raw.isEmpty) return;
 
     final code = QrFormat.parseAppQr(raw) ?? QrFormat.normalizeSearchInput(raw);
     final lookup = await catalog.findCopyByCode(code);
+    if (!mounted) return;
     if (lookup == null) {
       setState(() {
         _feedback = '${strings.uncataloguedTitle}: $code';
@@ -51,7 +85,7 @@ class _ClassLendingScreenState extends ConsumerState<ClassLendingScreen> {
       return;
     }
 
-    final current = roster[_index];
+    final current = roster[index];
     final result = await lending.issueCopy(
       schoolId: ref.read(activeSchoolIdProvider),
       copy: lookup.copy,
@@ -65,12 +99,12 @@ class _ClassLendingScreenState extends ConsumerState<ClassLendingScreen> {
         _copyCtrl.clear();
         setState(() {
           _issuedCount++;
-          _index++;
+          _index = index + 1;
           _feedback = '${lookup.copy.copyCode} → ${current.student.firstName}';
           _isError = false;
         });
         if (result.ticket != null) {
-          _showUndoBanner(result.ticket!);
+          _showUndoBanner(result.ticket!, index);
         }
       case IssueStatus.limitExceeded:
         setState(() {
@@ -87,7 +121,9 @@ class _ClassLendingScreenState extends ConsumerState<ClassLendingScreen> {
     }
   }
 
-  void _showUndoBanner(UndoTicket ticket) {
+  /// Undo goes back to the student at [issuedIndex], even if others were
+  /// skipped since.
+  void _showUndoBanner(UndoTicket ticket, int issuedIndex) {
     final strings = AppStrings.of(ref.read(appLanguageProvider));
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
@@ -105,7 +141,7 @@ class _ClassLendingScreenState extends ConsumerState<ClassLendingScreen> {
               if (ok) {
                 ref.read(dataRevisionProvider.notifier).bump();
                 setState(() {
-                  if (_index > 0) _index--;
+                  _index = issuedIndex;
                   if (_issuedCount > 0) _issuedCount--;
                   _feedback = strings.actionUndone;
                   _isError = false;
@@ -138,8 +174,38 @@ class _ClassLendingScreenState extends ConsumerState<ClassLendingScreen> {
             .where((s) => '${s.className}${s.section}' == _selectedClassTag)
             .toList();
 
+    _roster = roster;
+
     return Scaffold(
       appBar: AppBar(title: Text(strings.classLendingMode)),
+      // Pinned here so they stay visible and the Undo message sits above them.
+      bottomNavigationBar: _index >= roster.length
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => setState(() {
+                          _index++;
+                          _feedback = null;
+                        }),
+                        child: Text(strings.skipStudent),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: Text(strings.finishSession),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: _selectedClassTag == null
@@ -201,8 +267,7 @@ class _ClassLendingScreenState extends ConsumerState<ClassLendingScreen> {
                       ],
                     ),
                   )
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                : ListView(
                     children: [
                       Text(
                         '$_selectedClassTag · ${_index + 1} / ${roster.length}',
@@ -214,7 +279,7 @@ class _ClassLendingScreenState extends ConsumerState<ClassLendingScreen> {
                       LinearProgressIndicator(
                         value: roster.isEmpty ? 0 : _index / roster.length,
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 12),
                       Card(
                         child: ListTile(
                           minTileHeight: 76,
@@ -231,10 +296,38 @@ class _ClassLendingScreenState extends ConsumerState<ClassLendingScreen> {
                           ),
                         ),
                       ),
+                      if (ref.watch(isarProvider) != null) ...[
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          height: 220,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(18),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                MobileScanner(
+                                  controller: _scanner ??=
+                                      MobileScannerController(
+                                    formats: const [BarcodeFormat.qrCode],
+                                  ),
+                                  onDetect: _onDetect,
+                                ),
+                                Align(
+                                  alignment: Alignment.bottomRight,
+                                  child: IconButton.filledTonal(
+                                    onPressed: () => _scanner?.toggleTorch(),
+                                    tooltip: strings.toggleTorch,
+                                    icon: const Icon(Icons.flash_on_rounded),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 16),
                       TextField(
                         controller: _copyCtrl,
-                        autofocus: true,
                         decoration: InputDecoration(
                           labelText: strings.enterCopyId,
                           hintText: 'TM-TM01-000002',
@@ -260,27 +353,6 @@ class _ClassLendingScreenState extends ConsumerState<ClassLendingScreen> {
                         onPressed: () => _issueForCurrent(roster),
                         icon: const Icon(Icons.arrow_forward_rounded),
                         label: Text(strings.scanNextCopy),
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () => setState(() {
-                                _index++;
-                                _feedback = null;
-                              }),
-                              child: Text(strings.skipStudent),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () => Navigator.of(context).pop(),
-                              child: Text(strings.finishSession),
-                            ),
-                          ),
-                        ],
                       ),
                     ],
                   ),

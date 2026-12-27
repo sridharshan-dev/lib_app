@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -32,9 +34,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   bool _handlingScan = false;
   bool _paused = false;
 
-  /// True while the book form is open. The form has its own ISBN scanner and
-  /// only one scanner can hold the camera, so this one leaves the tree.
-  bool _formOpen = false;
+  /// True while another screen is open on top. Some of them have their own
+  /// scanner and only one can hold the camera, so this one leaves the tree.
+  bool _screenOnTop = false;
 
   @override
   void didUpdateWidget(covariant ScanScreen oldWidget) {
@@ -75,16 +77,26 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     }
   }
 
-  Future<void> _openBookForm({String? copyCode, String? isbn}) async {
-    setState(() => _formOpen = true);
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            BookFormScreen(initialCopyCode: copyCode, initialIsbn: isbn),
-      ),
+  /// Opens [screen] with this tab's camera released, and takes the camera back
+  /// once that screen is gone.
+  Future<T?> _open<T>(Widget screen) async {
+    final route = MaterialPageRoute<T>(builder: (_) => screen);
+    setState(() => _screenOnTop = true);
+    final result = await Navigator.of(context).push(route);
+    // `push` returns when the closing animation starts, but the screen keeps
+    // its camera until it ends; starting ours before then fails.
+    unawaited(
+      route.completed.then((_) async {
+        await WidgetsBinding.instance.endOfFrame;
+        if (mounted) setState(() => _screenOnTop = false);
+      }),
     );
-    if (mounted) setState(() => _formOpen = false);
+    return result;
   }
+
+  Future<void> _openBookForm({String? copyCode, String? isbn}) => _open<void>(
+        BookFormScreen(initialCopyCode: copyCode, initialIsbn: isbn),
+      );
 
   /// Opens the book if this ISBN is catalogued (works offline); otherwise
   /// admins get a pre-filled Add Book form and teachers are told to ask one.
@@ -95,11 +107,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         );
     if (!mounted) return;
     if (existing != null) {
-      await Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => BookDetailScreen(book: existing),
-        ),
-      );
+      await _open<void>(BookDetailScreen(book: existing));
     } else if (ref.read(activeUserRoleProvider) == AppRole.teacher) {
       await _showUncataloguedDialog(isbn);
     } else {
@@ -241,10 +249,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
               FilledButton.icon(
                 onPressed: () async {
                   Navigator.pop(ctx);
-                  final ticket = await Navigator.of(context).push<UndoTicket>(
-                    MaterialPageRoute(
-                      builder: (_) => IssueBookScreen(copy: copy, book: book),
-                    ),
+                  final ticket = await _open<UndoTicket>(
+                    IssueBookScreen(copy: copy, book: book),
                   );
                   if (ticket != null && mounted) _showUndoSnackBar(ticket);
                 },
@@ -262,10 +268,8 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
                   final activeLoan =
                       await lending.getActiveLoanForCopy(copy.remoteId);
                   if (activeLoan == null || !mounted) return;
-                  final ticket = await Navigator.of(context).push<UndoTicket>(
-                    MaterialPageRoute(
-                      builder: (_) => ReturnBookScreen(activeLoan: activeLoan),
-                    ),
+                  final ticket = await _open<UndoTicket>(
+                    ReturnBookScreen(activeLoan: activeLoan),
                   );
                   if (ticket != null && mounted) _showUndoSnackBar(ticket);
                 },
@@ -278,11 +282,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
               OutlinedButton.icon(
                 onPressed: () {
                   Navigator.pop(ctx);
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => BookDetailScreen(book: book),
-                    ),
-                  );
+                  _open<void>(BookDetailScreen(book: book));
                 },
                 icon: const Icon(Icons.menu_book_rounded),
                 label: Text(strings.viewBook),
@@ -373,7 +373,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           Expanded(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(18),
-              child: widget.isActive && hasIsar && !_paused && !_formOpen
+              child: widget.isActive && hasIsar && !_paused && !_screenOnTop
                   ? Stack(
                       fit: StackFit.expand,
                       children: [
@@ -456,9 +456,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => const ClassLendingScreen()),
-            ),
+            onPressed: () => _open<void>(const ClassLendingScreen()),
             icon: const Icon(Icons.groups_rounded),
             label: Text(strings.classLendingMode),
           ),

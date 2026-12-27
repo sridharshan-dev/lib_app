@@ -4,13 +4,26 @@ import '../../core/constants/enums.dart';
 import '../../core/security/field_crypto_service.dart';
 import '../../core/security/local_session_service.dart';
 import '../../core/security/pin_service.dart';
+import '../../data/local/language_preference.dart';
+
+/// Language saved by an earlier launch; overridden in `main.dart`.
+final savedLanguageProvider = Provider<AppLanguage?>((ref) => null);
+
+final languagePreferenceProvider =
+    Provider<LanguagePreference>((ref) => const LanguagePreference());
 
 /// Selected UI language (`ta` or `en`), switchable anytime (N4).
 class AppLanguageNotifier extends Notifier<AppLanguage> {
   @override
-  AppLanguage build() => AppLanguage.ta;
+  AppLanguage build() => ref.read(savedLanguageProvider) ?? AppLanguage.ta;
 
-  void setLanguage(AppLanguage language) => state = language;
+  void setLanguage(AppLanguage language) {
+    state = language;
+    // Until the first-launch picker is confirmed, this is only a preview.
+    if (ref.read(languagePickerDoneProvider)) {
+      ref.read(languagePreferenceProvider).save(language);
+    }
+  }
 }
 
 final appLanguageProvider =
@@ -19,9 +32,12 @@ final appLanguageProvider =
 /// Tracks whether the user completed the first-launch language picker.
 class LanguagePickerDoneNotifier extends Notifier<bool> {
   @override
-  bool build() => false;
+  bool build() => ref.read(savedLanguageProvider) != null;
 
-  void markDone() => state = true;
+  void markDone() {
+    state = true;
+    ref.read(languagePreferenceProvider).save(ref.read(appLanguageProvider));
+  }
 }
 
 final languagePickerDoneProvider =
@@ -86,9 +102,22 @@ final localSessionServiceProvider = Provider<LocalSessionService>(
   (ref) => LocalSessionService(),
 );
 
+/// False at every launch until a user enters or sets up a PIN (`N6`).
+class SessionUnlockedNotifier extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void unlock() => state = true;
+}
+
+final sessionUnlockedProvider =
+    NotifierProvider<SessionUnlockedNotifier, bool>(
+  SessionUnlockedNotifier.new,
+);
+
 /// Active unlocked user profile on this shared phone (`N6, N7`).
-/// Defaults to the seeded School Admin profile for offline Phase 1 dev until
-/// live Firebase Phone OTP login is wired.
+/// The seeded School Admin default is never shown: [sessionUnlockedProvider]
+/// keeps the app on the PIN screen until a user is chosen.
 class ActiveUserProfileNotifier extends Notifier<CachedUserProfile> {
   @override
   CachedUserProfile build() => CachedUserProfile.seedProfiles()[1];

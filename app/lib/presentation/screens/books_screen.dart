@@ -155,6 +155,7 @@ class _BooksScreenState extends ConsumerState<BooksScreen> {
       ),
       floatingActionButton: isAdmin && hasIsar
           ? FloatingActionButton.extended(
+              heroTag: 'add_book',
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const BookFormScreen()),
               ),

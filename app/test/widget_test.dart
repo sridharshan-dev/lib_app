@@ -14,6 +14,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          sessionUnlockedProvider.overrideWith(() => _Unlocked()),
           connectivityStateProvider.overrideWith(
             (ref) => Stream.value(ConnectionSyncState.offline),
           ),
@@ -55,6 +56,7 @@ void main() {
       ProviderScope(
         overrides: [
           languagePickerDoneProvider.overrideWith(() => _DoneLanguagePicker()),
+          sessionUnlockedProvider.overrideWith(() => _Unlocked()),
           appLanguageProvider.overrideWith(() => _EnglishLanguage()),
           connectivityStateProvider.overrideWith(
             (ref) => Stream.value(ConnectionSyncState.online),
@@ -107,6 +109,7 @@ void main() {
       ProviderScope(
         overrides: [
           languagePickerDoneProvider.overrideWith(() => _DoneLanguagePicker()),
+          sessionUnlockedProvider.overrideWith(() => _Unlocked()),
           appLanguageProvider.overrideWith(() => _EnglishLanguage()),
           connectivityStateProvider.overrideWith(
             (ref) => Stream.value(ConnectionSyncState.offline),
@@ -165,6 +168,7 @@ void main() {
       ProviderScope(
         overrides: [
           languagePickerDoneProvider.overrideWith(() => _DoneLanguagePicker()),
+          sessionUnlockedProvider.overrideWith(() => _Unlocked()),
           appLanguageProvider.overrideWith(() => _EnglishLanguage()),
           connectivityStateProvider.overrideWith(
             (ref) => Stream.value(ConnectionSyncState.offline),
@@ -204,6 +208,7 @@ void main() {
       ProviderScope(
         overrides: [
           languagePickerDoneProvider.overrideWith(() => _DoneLanguagePicker()),
+          sessionUnlockedProvider.overrideWith(() => _Unlocked()),
           appLanguageProvider.overrideWith(() => _EnglishLanguage()),
           connectivityStateProvider.overrideWith(
             (ref) => Stream.value(ConnectionSyncState.offline),
@@ -229,6 +234,11 @@ class _FakeSessionService extends LocalSessionService {
   @override
   Future<List<CachedUserProfile>> loadProfiles() async =>
       CachedUserProfile.seedProfiles();
+}
+
+class _Unlocked extends SessionUnlockedNotifier {
+  @override
+  bool build() => true;
 }
 
 class _DoneLanguagePicker extends LanguagePickerDoneNotifier {

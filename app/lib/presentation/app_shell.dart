@@ -457,14 +457,15 @@ class _MoreTab extends ConsumerWidget {
             MaterialPageRoute(builder: (_) => const WishListScreen()),
           ),
         ),
-        ListTile(
-          leading: const Icon(Icons.settings_outlined),
-          title: Text(strings.schoolSettings),
-          minTileHeight: 60,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute(builder: (_) => const SchoolSettingsScreen()),
+        if (ref.watch(activeUserRoleProvider) != AppRole.teacher)
+          ListTile(
+            leading: const Icon(Icons.settings_outlined),
+            title: Text(strings.schoolSettings),
+            minTileHeight: 60,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const SchoolSettingsScreen()),
+            ),
           ),
-        ),
         ListTile(
           leading: const Icon(Icons.manage_accounts_outlined),
           title: Text(strings.users),

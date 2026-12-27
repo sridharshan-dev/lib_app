@@ -457,6 +457,7 @@ class _StudentsScreenState extends ConsumerState<StudentsScreen> {
       ),
       floatingActionButton: isAdmin && hasIsar
           ? FloatingActionButton.extended(
+              heroTag: 'add_student',
               onPressed: () => _openStudentForm(),
               icon: const Icon(Icons.person_add_alt_1_rounded),
               label: Text(strings.addStudent),

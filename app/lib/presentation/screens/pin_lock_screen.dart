@@ -7,6 +7,7 @@ import '../../core/security/pin_service.dart';
 import '../providers/app_providers.dart';
 
 /// Offline shared-phone 4-digit PIN lock & user switcher (`N6, N7`).
+/// Shown at every launch, and opened from More to switch user.
 /// - Per-user salted SHA-256 PIN verification via [PinService].
 /// - 5 failed attempts locks out that user (requires online Phone OTP).
 /// - Large keypad touch targets (`>= 64dp`) per `N5`.
@@ -105,12 +106,11 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
         return;
       }
       await pinService.setPin(userId: user.userId, pin: _pin);
-      ref.read(activeUserProfileProvider.notifier).switchUser(user);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(strings.pinSetSuccess)),
       );
-      Navigator.of(context).pop(true);
+      _unlockAs(user);
       return;
     }
 
@@ -127,8 +127,7 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
     final ok = await pinService.verifyPin(userId: user.userId, pin: _pin);
     if (!mounted) return;
     if (ok) {
-      ref.read(activeUserProfileProvider.notifier).switchUser(user);
-      Navigator.of(context).pop(true);
+      _unlockAs(user);
     } else {
       final attempts = await pinService.getFailedAttempts(user.userId);
       final remaining = PinService.maxAttempts - attempts;
@@ -140,6 +139,14 @@ class _PinLockScreenState extends ConsumerState<PinLockScreen> {
             : '${strings.pinWrong} ($remaining left)';
       });
     }
+  }
+
+  void _unlockAs(CachedUserProfile user) {
+    final navigator = Navigator.of(context);
+    ref.read(activeUserProfileProvider.notifier).switchUser(user);
+    ref.read(sessionUnlockedProvider.notifier).unlock();
+    // At launch this is the home screen, which `main.dart` swaps out itself.
+    if (navigator.canPop()) navigator.pop(true);
   }
 
   @override
