@@ -20,8 +20,10 @@ flutter pub get
 flutter analyze
 flutter test
 dart run build_runner build                 # after editing lib/data/local/collections.dart
-flutter build apk --release --split-per-abi # each APK must stay under 30 MB
+flutter build apk --release --split-per-abi --dart-define-from-file=dart_defines.json # each APK must stay under 30 MB
 ```
+
+`app/dart_defines.json` is git-ignored and holds `{"GOOGLE_BOOKS_API_KEY": "..."}`. The key may be empty, but the file must exist for that build command. Never commit or print the key.
 
 Pinned toolchain: Flutter 3.50.4, Dart 3.14.4, AGP 9.3.1, Kotlin 2.4.20, NDK 28.2.13676358, `isar_community` ^3.4.1 (not the original `isar`).
 
