@@ -25,6 +25,12 @@ dart run build_runner build                 # after editing lib/data/local/colle
 flutter build apk --release --split-per-abi # each APK must stay under 30 MB
 ```
 
+Backend tests, from `supabase/tests/` (no Docker or Supabase account needed):
+```
+npm install
+npm test
+```
+
 ISBN lookup uses Open Library only (decided 2026-12-27). Google Books support is built in but off; to turn it on, put `{"GOOGLE_BOOKS_API_KEY": "..."}` in the git-ignored `app/dart_defines.json` and build with `--dart-define-from-file=dart_defines.json`. Never commit or print the key.
 
 Pinned toolchain: Flutter 3.50.4, Dart 3.14.4, AGP 9.3.1, Kotlin 2.4.20, NDK 28.2.13676358, `isar_community` ^3.4.1 (not the original `isar`).
@@ -35,6 +41,8 @@ Pinned toolchain: Flutter 3.50.4, Dart 3.14.4, AGP 9.3.1, Kotlin 2.4.20, NDK 28.
 - `data/remote/`: online ISBN lookup
 - `data/sync/`: mock sync service; the real endpoints are pending from P2
 - `presentation/`: Riverpod providers and screens
+
+Backend: business logic lives in Postgres functions (`supabase/migrations/`), and `supabase/functions/` only forwards the caller's token to them. Add a new numbered migration; do not edit one that has been deployed.
 
 ## Invariants
 - Local first: daily actions write to Isar, then queue for sync. Mutations keep `syncAfter` = now + 5s so Undo works before anything syncs.

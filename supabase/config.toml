@@ -1,0 +1,13 @@
+project_id = "lib_app"
+
+# Supabase's own gateway check only accepts Supabase-issued tokens. These
+# functions receive Firebase tokens, which PostgREST verifies when they are
+# forwarded (third-party auth), so the gateway check stays off.
+[functions.sync-push]
+verify_jwt = false
+
+[functions.sync-pull]
+verify_jwt = false
+
+[functions.resolve-loan-conflict]
+verify_jwt = false

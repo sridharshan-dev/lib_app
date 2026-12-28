@@ -28,6 +28,7 @@ class StudentRepository {
     required String schoolId,
     required String className,
     required String section,
+    required DateTime now,
   }) async {
     final normName = className.trim();
     final normSec = section.trim().isEmpty ? 'A' : section.trim().toUpperCase();
@@ -47,6 +48,24 @@ class StudentRepository {
       ..section = normSec
       ..isDeleted = false;
     await _isar.classEntitys.put(created);
+    // The server rejects a student whose class it has never seen.
+    await _isar.pendingMutationEntitys.put(
+      PendingMutationEntity()
+        ..idempotencyKey = _uuid.v4()
+        ..schoolId = schoolId
+        ..entity = 'class'
+        ..op = 'upsert'
+        ..clientTimestamp = now
+        ..syncAfter = now.add(_undoHold)
+        ..payloadJson = jsonEncode({
+          'id': created.remoteId,
+          'school_id': created.schoolId,
+          'name': created.name,
+          'section': created.section,
+          'is_deleted': false,
+        })
+        ..syncStatus = 'pending',
+    );
     return created;
   }
 
@@ -72,6 +91,7 @@ class StudentRepository {
         schoolId: schoolId,
         className: className,
         section: section,
+        now: now,
       );
 
       StudentEntity? student;

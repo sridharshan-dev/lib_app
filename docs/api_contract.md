@@ -1,14 +1,17 @@
 # API, Sync & Data Contract (P1 ↔ P2)
 **Project:** Tend and Mend Foundation — Library Management App  
-**Contract Version:** `v1.0.0` (2026-12-25)  
+**Contract Version:** `v1.1.0` (2026-12-28)  
 **Purpose:** Single source of truth allowing **P1 (`app/`)** and **P2 (`supabase/`, `web/`)** to build Phase 1 independently in parallel.  
 **Companion Files:**
 - Schema DDL: [0001_initial_schema.sql](../supabase/migrations/0001_initial_schema.sql)
 - RLS & Audit Triggers: [0002_rls_and_audit.sql](../supabase/migrations/0002_rls_and_audit.sql)
+- Sync & Conflict Engine: [0003_sync_engine.sql](../supabase/migrations/0003_sync_engine.sql)
 - Seed Data: [seed.sql](../supabase/seed.sql)
 - Mock Fixtures: [sync_push_sample.json](mocks/sync_push_sample.json) · [sync_pull_sample.json](mocks/sync_pull_sample.json)
 - Student CSV Template: [students_import_template.csv](templates/students_import_template.csv)
 - Env Variables: [.env.example](../.env.example)
+
+**Changes in `v1.1.0`:** `sync-push` also accepts `class`, `school_settings` and `reminder_template` (section 5 already listed them as Push); retry, ordering and cursor rules written down (6.1, 6.2); `resolve-loan-conflict` response defined (6.3); `SERVER_ERROR` added (6.7). Schema: one active loan per copy is enforced by a unique index, and a soft-deleted student no longer blocks its roll number.
 
 ---
 
@@ -116,17 +119,29 @@ All authenticated endpoints require `Authorization: Bearer <firebase_id_token>` 
 Pushes queued offline mutations **after** their local Isar `sync_after` (+5s undo hold) has passed.
 - **Request:** See [sync_push_sample.json](mocks/sync_push_sample.json).
   - Top-level: `school_id`, `device_id`, `mutations[]` (max 100 per batch, ordered by `client_timestamp ASC`).
-  - Each mutation: `idempotency_key` (UUID), `entity` (`loan` | `loan_return` | `book` | `book_copy` | `student` | `wish_list_item` | `school_holiday` | `loan_review` | `notification_read`), `op` (`upsert` | `soft_delete`), `client_timestamp` (UTC ISO-8601), `payload`.
+  - Each mutation: `idempotency_key` (UUID), `entity` (`loan` | `loan_return` | `book` | `book_copy` | `student` | `wish_list_item` | `school_holiday` | `loan_review` | `notification_read` | `class` | `school_settings` | `reminder_template`), `op` (`upsert` | `soft_delete`), `client_timestamp` (UTC ISO-8601), `payload`.
 - **Conflict Rule (`Q3` — pure `client_timestamp`):**
   - If two offline phones issue the same `copy_id` (both `op: "upsert"`, `entity: "loan"`, `status: "active"`):
     - Compare stored `issued_at_client` vs. incoming `client_timestamp`.
     - **Earlier `client_timestamp` wins** (`status = 'active'`, `book_copies.status = 'borrowed'`).
     - **Later loan** is saved with `status = 'conflict_flagged'` and `conflict_with_loan_id = <winner_id>`, plus an `admin_notifications` row (`type = 'loan_conflict'`).
-    - If the **incoming** loan is earlier than the previously committed loan, the server swaps them (incoming becomes `active`, previous becomes `conflict_flagged`) and returns both IDs in `conflicts[]`.
+    - If the **incoming** loan is earlier than the previously committed loan, the server swaps them (incoming becomes `active`, previous becomes `conflict_flagged`) and returns both IDs in `conflicts[]` (`{ "winning_loan_id", "losing_loan_id" }`).
+    - On an exact tie the loan already stored stays active.
+    - If the winning loan is then returned, and a flagged loan was issued at or after that return, it was not a real double issue: the flagged loan becomes `active` and its notification is resolved.
+- **Processing rules:**
+  - Mutations are applied in `client_timestamp` order. When timestamps are equal, parents go first (`class`, `book`, `book_copy`, `student`, `loan`, `loan_return`, then the rest), so match results by `idempotency_key`, not by position.
+  - Each mutation succeeds or fails on its own. `rejected` ones are not remembered, so the same key can be sent again.
+  - Resending an applied key returns `duplicate`. Resending a `conflict_flagged` key returns `conflict_flagged` again, so a phone that lost the first response still learns of it.
+  - Keys missing from a `payload` keep their stored value.
+  - `client_timestamp` must be ISO-8601 with a time zone. For a new loan it is stored as `issued_at_client`.
+  - **Teachers** may push `loan` (issue only), `loan_return` and `loan_review`, plus the `wish_list_item` created by their own damaged return. Everything else is `FORBIDDEN_ROLE`.
+  - The server creates the Wish List item for a lost or damaged copy. If the phone also sends one for that copy, the phone's item replaces it, so only one remains.
+  - A copy with an active loan stays `borrowed`, even if a `book_copy` push says `on_shelf`.
 - **Response (`200 OK`):**
   ```json
   {
     "server_time": "2027-02-15T04:31:05.120Z",
+    "conflicts": [],
     "results": [
       { "idempotency_key": "...", "status": "applied", "server_version": 1042 },
       { "idempotency_key": "...", "status": "duplicate", "server_version": 1042 },
@@ -160,11 +175,15 @@ Fetches incremental changes for a single school since the client's last `sync_ve
 - **Response (`200 OK`):** See [sync_pull_sample.json](mocks/sync_pull_sample.json).
   - Returns `server_time`, `next_version`, `has_more`, and `changes` object keyed by table name (including soft-deleted rows where `is_deleted: true`).
   - `students` rows automatically omit `parent_phone` for teachers not assigned to that `class_id`.
+  - `users` never includes `firebase_uid`; teachers receive only their own `users` and `user_school_assignments` rows.
+  - `limit` is 1–1000 (default 500). A page can run slightly over so rows sharing a version stay together. Keep pulling from `next_version` while `has_more` is true.
+  - **Cursor is per user, per school.** What a user may see depends on their role and classes, so restart from `since_version: 0` when another user signs in on the phone, or when the user's role or class assignments change.
 
 ### 6.3 `POST /functions/v1/resolve-loan-conflict` *(Admin only)*
 Resolves a `conflict_flagged` double-issue loan.
 - **Request:** `{ "winning_loan_id": "...", "losing_loan_id": "...", "resolution_note": "..." }`
-- **Behavior:** Marks chosen loan `active`, other loan `conflict_resolved` (soft note preserved), updates `book_copies.status`, marks `admin_notifications` resolved, logs to `audit_logs`.
+- **Behavior:** Marks chosen loan `active`, other loan `conflict_resolved` (soft note preserved), updates `book_copies.status`, marks `admin_notifications` resolved, logs to `audit_logs`. A winner that was already returned or lost keeps that status. Safe to repeat.
+- **Response:** `{ "server_time": "...", "loans": [{ "id": "...", "status": "active", "server_version": 1050 }] }` (both loans).
 
 ### 6.4 `POST /functions/v1/export-school-data` *(Admin only, `N9`)*
 Streams/returns a signed temporary URL to a ZIP/CSV bundle containing all school tables (excluding deleted secrets).
@@ -194,6 +213,9 @@ Creates/updates user role, school assignments, and class assignments, then refre
 | `COPY_NOT_FOUND` | `rejected` | Uncatalogued `copy_id` |
 | `COPY_UNAVAILABLE` | `rejected` | Copy is `lost`, `damaged`, or `retired` |
 | `VALIDATION_ERROR` | `400` / `rejected` | Missing required field or invalid enum |
+| `SERVER_ERROR` | `500` | Unexpected failure; keep the queue and retry later |
+
+Whole-request failures return `{ "error_code": "...", "message": "..." }` with the HTTP status above.
 
 ---
 
