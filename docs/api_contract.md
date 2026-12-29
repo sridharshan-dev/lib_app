@@ -1,15 +1,18 @@
 # API, Sync & Data Contract (P1 ↔ P2)
 **Project:** Tend and Mend Foundation — Library Management App  
-**Contract Version:** `v1.1.0` (2026-12-28)  
+**Contract Version:** `v1.2.0` (2026-12-29)  
 **Purpose:** Single source of truth allowing **P1 (`app/`)** and **P2 (`supabase/`, `web/`)** to build Phase 1 independently in parallel.  
 **Companion Files:**
 - Schema DDL: [0001_initial_schema.sql](../supabase/migrations/0001_initial_schema.sql)
 - RLS & Audit Triggers: [0002_rls_and_audit.sql](../supabase/migrations/0002_rls_and_audit.sql)
 - Sync & Conflict Engine: [0003_sync_engine.sql](../supabase/migrations/0003_sync_engine.sql)
+- Overdue Reminders: [0004_overdue_reminders.sql](../supabase/migrations/0004_overdue_reminders.sql)
 - Seed Data: [seed.sql](../supabase/seed.sql)
 - Mock Fixtures: [sync_push_sample.json](mocks/sync_push_sample.json) · [sync_pull_sample.json](mocks/sync_pull_sample.json)
 - Student CSV Template: [students_import_template.csv](templates/students_import_template.csv)
 - Env Variables: [.env.example](../.env.example)
+
+**Changes in `v1.2.0`:** the daily overdue job is defined (6.8), including how the app recognises a flagged child. No enum, table, claim or sync payload changed.
 
 **Changes in `v1.1.0`:** `sync-push` also accepts `class`, `school_settings` and `reminder_template` (section 5 already listed them as Push); retry, ordering and cursor rules written down (6.1, 6.2); `resolve-loan-conflict` response defined (6.3); `SERVER_ERROR` added (6.7). Schema: one active loan per copy is enforced by a unique index, and a soft-deleted student no longer blocks its roll number.
 
@@ -216,6 +219,21 @@ Creates/updates user role, school assignments, and class assignments, then refre
 | `SERVER_ERROR` | `500` | Unexpected failure; keep the queue and retry later |
 
 Whole-request failures return `{ "error_code": "...", "message": "..." }` with the HTTP status above.
+
+### 6.8 Daily Overdue Job (`F8, F9, F12` — server only)
+Runs at **8:00 AM IST** through `pg_cron`, on school days only: never on Sundays or `school_holidays`, and not on Saturdays when `skip_saturdays` is on. Days late = today (IST) − `due_date`, for `active` loans.
+
+| Days late (defaults, editable per school) | What happens |
+| :--- | :--- |
+| `reminder_day_1` (1) up to `reminder_day_2` | One SMS to the parent; `reminders` row `overdue_day_1` |
+| `reminder_day_2` (7) up to `lost_prompt_days` | One SMS to the parent; `reminders` row `overdue_day_7`, which **flags the child** |
+| `lost_prompt_days` (30) onwards | No SMS. One `overdue_lost_prompt` in `admin_notifications` (`ref_entity = 'loan'`, `ref_id` = loan id); not raised again after the admin answers |
+
+- A reminder that falls on a non-school day goes out on the next school day. Each type is sent once per loan.
+- **Flagged child:** a student with an `active` loan that has an `overdue_day_7` row in `reminders`, whatever that row's `status`. Phones already receive these rows through `sync-pull`. The flag ends when the book is returned.
+- `status`: `queued` → `sent` or `failed` (reason in `error_detail`). A `failed` one is tried again on the next school day while it is still in its range. Skipped days leave no row, so `skipped_holiday` and `skipped_duplicate` are not used.
+- Text comes from the active `sms` template in the school's `default_language`, with `{{student_name}}`, `{{book_title}}` and `{{due_date}}` (`DD-MM-YYYY`) filled in. In Tamil messages a long book title is shortened to stay within 70 characters.
+- `POST /functions/v1/send-reminders` sends the queued rows. Only `pg_cron` calls it, with the header `x-cron-secret`; the app never does.
 
 ---
 

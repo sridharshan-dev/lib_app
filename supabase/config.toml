@@ -11,3 +11,7 @@ verify_jwt = false
 
 [functions.resolve-loan-conflict]
 verify_jwt = false
+
+# Called by pg_cron with its own shared secret, not a user token.
+[functions.send-reminders]
+verify_jwt = false
